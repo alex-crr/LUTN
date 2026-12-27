@@ -1,0 +1,27 @@
+{
+    "M106": {
+      "command": "M106",
+      "description": "Set fan speed",
+      "parameters": {
+        "S": {
+          "description": "Fan speed as a value between 0 and 255",
+          "type": "integer",
+          "optional": false,
+          "is_pwm": true
+        },
+        "P": {
+          "description": "Fan number (if multiple fans are available)",
+          "type": "integer",
+          "optional": true,
+          "is_pwm": false
+        }
+      },
+      "example": {
+        "command": "M106 S128",
+        "description": "Set fan speed to 50%"
+      },
+      "norm": "standard",
+      "category": "Fan Control"
+    }
+  }
+  

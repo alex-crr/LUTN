@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>G-Code Documentation Form</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f4f4f9;
+            color: #333;
+        }
+
+        h1 {
+            text-align: center;
+            margin-top: 20px;
+        }
+
+        form {
+            max-width: 800px;
+            margin: 20px auto;
+            padding: 20px;
+            background: #ffffff;
+            border-radius: 10px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        label {
+            display: block;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        input[type="text"],
+        select {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+
+        button {
+            background-color: #007BFF;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+        }
+
+        table th, table td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: center;
+        }
+
+        table th {
+            background-color: #007BFF;
+            color: white;
+        }
+
+        table tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+
+        .add-btn {
+            margin-bottom: 20px;
+        }
+    </style>
+    <script>
+        function addParameterRow() {
+            const table = document.getElementById("parameter-table-body");
+            const row = document.createElement("tr");
+
+            row.innerHTML = `
+                <td><input type="text" name="parameterName" placeholder="Parameter Name" required></td>
+                <td><input type="text" name="parameterDescription" placeholder="Description" required></td>
+                <td>
+                    <select name="parameterType" required>
+                        <option value="string">String</option>
+                        <option value="integer">Integer</option>
+                        <option value="float">Float</option>
+                        <option value="boolean">Boolean</option>
+                        <option value="pwm">PWM</option>
+                    </select>
+                </td>
+                <td><input type="text" name="parameterUnit" placeholder="Unit (e.g., mm, °C)"></td>
+                <td>
+                    <input type="checkbox" name="parameterOptional">
+                </td>
+                <td><button type="button" onclick="removeRow(this)">Remove</button></td>
+            `;
+            table.appendChild(row);
+        }
+
+        function removeRow(button) {
+            button.closest("tr").remove();
+        }
+
+        function exportToJson() {
+            const form = document.getElementById("gcode-form");
+            const formData = new FormData(form);
+
+            const command = formData.get("command");
+            const description = formData.get("description");
+            const norm = formData.get("norm");
+            const category = formData.get("category");
+            const exampleCommand = formData.get("exampleCommand");
+            const exampleDescription = formData.get("exampleDescription");
+
+            const parameters = [];
+            document.querySelectorAll("#parameter-table-body tr").forEach(row => {
+                const parameterName = row.querySelector("input[name='parameterName']").value;
+                const parameterDescription = row.querySelector("input[name='parameterDescription']").value;
+                const parameterType = row.querySelector("select[name='parameterType']").value;
+                const parameterUnit = row.querySelector("input[name='parameterUnit']").value;
+                const parameterOptional = row.querySelector("input[name='parameterOptional']").checked;
+
+                parameters.push({
+                    name: parameterName,
+                    description: parameterDescription,
+                    type: parameterType,
+                    unit: parameterUnit,
+                    optional: parameterOptional
+                });
+            });
+
+            const gcodeData = {
+                command,
+                description,
+                norm,
+                category,
+                example: {
+                    command: exampleCommand,
+                    description: exampleDescription
+                },
+                parameters
+            };
+
+            const blob = new Blob([JSON.stringify(gcodeData, null, 4)], { type: "application/json" });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `${command}.json`;
+            link.click();
+        }
+    </script>
+</head>
+<body>
+    <h1>G-Code Documentation Form</h1>
+    <form id="gcode-form">
+        <label>
+            Command:
+            <input type="text" name="command" placeholder="G28" required>
+        </label>
+        <label>
+            Description:
+            <input type="text" name="description" placeholder="Move to Origin (Home all axes)" required>
+        </label>
+        <label>
+            Norm:
+            <select name="norm" required>
+                <option value="standard">Standard</option>
+                <option value="klipper">Klipper</option>
+                <option value="custom">Custom</option>
+            </select>
+        </label>
+        <label>
+            Category:
+            <input type="text" name="category" placeholder="Movement" required>
+        </label>
+        <label>
+            Example Command:
+            <input type="text" name="exampleCommand" placeholder="G28 X Y" required>
+        </label>
+        <label>
+            Example Description:
+            <input type="text" name="exampleDescription" placeholder="Home axes X and Y" required>
+        </label>
+
+        <h2>Parameters</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Description</th>
+                    <th>Type</th>
+                    <th>Unit</th>
+                    <th>Optional</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="parameter-table-body">
+                <!-- Parameter rows will be dynamically added here -->
+            </tbody>
+        </table>
+        <button type="button" class="add-btn" onclick="addParameterRow()">Add Parameter</button>
+
+        <button type="button" onclick="exportToJson()">Export to JSON</button>
+    </form>
+</body>
+</html>
+
+How about instead of having the export button save as json file you just paste it to the clipboard. And maybe add an input json feature where i could paste the existing json and then use the form to edit it

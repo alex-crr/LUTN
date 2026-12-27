@@ -1,0 +1,8 @@
+root         ::= gcode-obj | answer-obj | clarify-obj | escalate-obj
+gcode-obj    ::= "{\"intent\":\"gcode\",\"reply\":" string ",\"gcode\":" string ",\"context\":[]}"
+answer-obj   ::= "{\"intent\":\"answer\",\"reply\":" string ",\"gcode\":null,\"context\":[]}"
+clarify-obj  ::= "{\"intent\":\"clarify\",\"reply\":" string ",\"gcode\":null,\"context\":[]}"
+escalate-obj ::= "{\"intent\":\"escalate\",\"reply\":" string ",\"gcode\":null,\"context\":" ctxlist "}"
+ctxlist      ::= "[" ctxitem ("," ctxitem)* "]"
+ctxitem      ::= "\"klippy_log\"" | "\"printer_cfg\"" | "\"status\""
+string       ::= "\"" ([^"\\\x7F\x00-\x1F] | "\\" (["\\/bfnrt]))* "\""

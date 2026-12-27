@@ -1,0 +1,22 @@
+# Python / venv
+.venv/
+finetune/.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Heavy toolchains, model weights, and runtime state
+finetune/.tools/
+finetune/outputs/
+demo/models/
+demo/runtime/
+*.gguf
+*.safetensors
+*.bin
+*.pt
+
+# Logs & editor
+*.log
+realtimesst.log
+.vscode/

@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LUTN Two-Tier Demo Studio — Friday</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased min-h-screen">
+  <div class="max-w-[1440px] mx-auto p-4 space-y-4">
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+      <div>
+        <h1 class="text-xl font-semibold tracking-tight">LUTN — Two-Tier Klipper Demo Studio</h1>
+        <p class="text-xs text-slate-400">Pre-LLM E-Stop · Tier-1 Edge SLM on CB1 (Qwen2.5-0.5B FR+EN Q4_0) · State-Aware Safety Guard · Tier-2 Laptop Queue (3B Coder)</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <button id="btnDryRun" class="px-3 py-1.5 rounded-lg border font-medium"></button>
+        <button id="btnLaptop" class="px-3 py-1.5 rounded-lg border font-medium"></button>
+        <button id="btnReset" class="px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800">Reset Chat</button>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- Left: Telemetry & State Simulator -->
+      <aside class="lg:col-span-3 space-y-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold">Friday Telemetry</h2>
+            <span id="onlineBadge" class="text-xs px-2 py-0.5 rounded-full font-mono"></span>
+          </div>
+          <div id="telemetryBox" class="text-xs space-y-1.5 font-mono text-slate-300"></div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+          <h2 class="text-sm font-semibold">Safety State Simulator</h2>
+          <p class="text-xs text-slate-400">Override printer state to test guardrails safely without starting a print.</p>
+          <select id="simSelect" class="w-full text-xs bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2">
+            <option value="live">Live Moonraker (192.168.50.141)</option>
+            <option value="sim_printing">Simulate: printing (benchy)</option>
+            <option value="sim_paused">Simulate: paused (part on bed)</option>
+            <option value="sim_z10_homed">Simulate: standby Z=10mm homed</option>
+          </select>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold">Tier-1 Inference Target</h2>
+            <span id="cb1Tier1Badge" class="text-xs px-2 py-0.5 rounded-full font-mono"></span>
+          </div>
+          <select id="backendSelect" class="w-full text-xs bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2">
+            <option value="cb1">CB1 Edge (192.168.50.141:8090 · v4 Q4_0)</option>
+            <option value="local">Laptop Mirror (127.0.0.1:8091 · v4 Q5_0)</option>
+          </select>
+        </div>
+      </aside>
+
+      <!-- Center: Chat & Pipeline Trace -->
+      <main class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col h-[78vh]">
+        <div class="flex flex-wrap gap-1.5 pb-3 border-b border-slate-800 text-xs">
+          <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-text="Chauffe la buse à 205">1. Heat 205°C</button>
+          <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-text="Chauffe le lit">2a. Clarify Bed</button>
+          <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-text="60">2b. "60"</button>
+          <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-text="J'ai l'erreur FAN LOCK ON">3. FAN LOCK</button>
+          <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-sim="sim_paused" data-text="Fais un home">4. G28 Paused</button>
+          <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-sim="sim_z10_homed" data-text="Descends Z de -100 mm">5. Z-100 Guard</button>
+          <button class="preset px-2.5 py-1 rounded-md bg-rose-950 text-rose-200 border border-rose-800 hover:bg-rose-900" data-text="ARRÊT D'URGENCE !">6. E-Stop</button>
+          <button class="preset px-2.5 py-1 rounded-md bg-indigo-950 text-indigo-200 border border-indigo-800 hover:bg-indigo-900" data-text="Analyse mon klippy.log pour voir s'il y a des erreurs">7. Escalate Log</button>
+        </div>
+
+        <div id="chatLog" class="flex-1 overflow-y-auto py-3 space-y-3 text-sm"></div>
+
+        <form id="chatForm" class="pt-3 border-t border-slate-800 flex gap-2">
+          <input id="chatInput" type="text" placeholder="Parle à Lutin en français (ou Franglais)..." class="flex-1 text-sm bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 focus:outline-none focus:border-sky-500" />
+          <button type="submit" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-medium">Send</button>
+        </form>
+      </main>
+
+      <!-- Right: Tier-2 Laptop Escalation Queue -->
+      <aside class="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col h-[78vh]">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div>
+            <h2 class="text-sm font-semibold">Tier-2 Laptop Queue</h2>
+            <p class="text-xs text-slate-400">Qwen2.5-Coder-3B + Moonraker snapshots</p>
+          </div>
+          <div class="flex gap-1.5 text-xs">
+            <button id="btnRunQueue" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-medium">Run Queued</button>
+            <button id="btnClearQueue" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700">Clear</button>
+          </div>
+        </div>
+        <div id="queueList" class="flex-1 overflow-y-auto py-3 space-y-3 text-xs"></div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    let stateCache = null;
+    let inFlight = false;
+
+    async function api(path, method = "GET", body = null) {
+      const opts = { method, headers: { "Content-Type": "application/json" } };
+      if (body) opts.body = JSON.stringify(body);
+      const r = await fetch(path, opts);
+      return r.json();
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    }
+
+    async function refreshState() {
+      stateCache = await api("/api/state");
+      const p = stateCache.printer;
+      const s = stateCache.settings;
+
+      const ob = document.getElementById("onlineBadge");
+      ob.textContent = p.online ? `online (${p.state})` : "offline";
+      ob.className = `text-xs px-2 py-0.5 rounded-full font-mono ${p.online ? "bg-emerald-950 text-emerald-300 border border-emerald-800" : "bg-rose-950 text-rose-300 border border-rose-800"}`;
+
+      const pos = p.position || [0,0,0];
+      document.getElementById("telemetryBox").innerHTML = `
+        <div>Nozzle : ${p.nozzle_temp}°C / ${p.nozzle_target}°C</div>
+        <div>Bed    : ${p.bed_temp}°C / ${p.bed_target}°C</div>
+        <div>Fan    : ${p.fan_speed ?? 0}%</div>
+        <div>Homed  : ${p.homed_axes || "none"}</div>
+        <div>Pos    : X${Number(pos[0]).toFixed(1)} Y${Number(pos[1]).toFixed(1)} Z${Number(pos[2]).toFixed(1)}</div>
+      `;
+
+      const bd = document.getElementById("btnDryRun");
+      bd.textContent = s.dry_run ? "Mode: Dry-Run (Safe)" : "Mode: LIVE Moonraker";
+      bd.className = s.dry_run
+        ? "px-3 py-1.5 rounded-lg border border-emerald-800 bg-emerald-950 text-emerald-200 font-medium"
+        : "px-3 py-1.5 rounded-lg border border-amber-700 bg-amber-950 text-amber-200 font-medium";
+
+      const bl = document.getElementById("btnLaptop");
+      bl.textContent = s.laptop_online ? "Laptop Tier-2: Online" : "Laptop Tier-2: Offline (Queue)";
+      bl.className = s.laptop_online
+        ? "px-3 py-1.5 rounded-lg border border-indigo-700 bg-indigo-950 text-indigo-200 font-medium"
+        : "px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 font-medium";
+
+      document.getElementById("simSelect").value = s.sim_mode;
+      document.getElementById("backendSelect").value = s.tier1_backend;
+
+      const c1 = document.getElementById("cb1Tier1Badge");
+      c1.textContent = stateCache.cb1_tier1_online ? "CB1 LLM: online" : "CB1 LLM: offline";
+      c1.className = `text-xs px-2 py-0.5 rounded-full font-mono ${stateCache.cb1_tier1_online ? "bg-emerald-950 text-emerald-300 border border-emerald-800" : "bg-rose-950 text-rose-300 border border-rose-800"}`;
+
+      renderQueue(stateCache.queue || []);
+    }
+
+    function renderQueue(q) {
+      const box = document.getElementById("queueList");
+      if (!q.length) {
+        box.innerHTML = `<div class="text-slate-500 italic">No escalated jobs yet. Try preset #7!</div>`;
+        return;
+      }
+      box.innerHTML = q.slice().reverse().map(j => `
+        <div class="bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-slate-400">#${esc(j.id)} · ${esc(j.created_at)}</span>
+            <span class="px-2 py-0.5 rounded-full font-mono ${j.status === "done" ? "bg-emerald-950 text-emerald-300" : "bg-amber-950 text-amber-300"}">${esc(j.status)}</span>
+          </div>
+          <div class="font-medium text-slate-200">${esc(j.user_text)}</div>
+          <div class="text-slate-400">Contexts: ${esc((j.contexts || []).join(", "))}</div>
+          ${j.tier2_reply ? `<div class="p-2 rounded bg-slate-900 border border-slate-800 text-slate-200 whitespace-pre-wrap">${esc(j.tier2_reply)}</div><div class="text-slate-500 font-mono">Tier-2 time: ${j.tier2_ms} ms</div>` : ""}
+        </div>
+      `).join("");
+    }
+
+    function appendChat(userText, res) {
+      const log = document.getElementById("chatLog");
+      const badgeColors = {
+        gcode: "bg-sky-950 text-sky-300 border-sky-800",
+        answer: "bg-emerald-950 text-emerald-300 border-emerald-800",
+        clarify: "bg-amber-950 text-amber-300 border-amber-800",
+        escalate: "bg-indigo-950 text-indigo-300 border-indigo-800",
+        blocked: "bg-rose-950 text-rose-300 border-rose-800",
+        emergency_stop: "bg-rose-900 text-white border-rose-600",
+        status: "bg-teal-950 text-teal-300 border-teal-800"
+      };
+      const cls = badgeColors[res.intent] || "bg-slate-800 text-slate-300 border-slate-700";
+      const slm = res.trace?.slm;
+      const g = res.trace?.guard;
+      const card = document.createElement("div");
+      card.className = "space-y-2";
+      card.innerHTML = `
+        <div class="flex justify-end"><div class="bg-sky-900/50 border border-sky-800 rounded-xl px-3 py-2 max-w-[85%]">${esc(userText)}</div></div>
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="px-2 py-0.5 rounded-full border font-mono ${cls}">${esc(res.intent)}</span>
+            <span class="font-mono text-slate-500">${slm ? `${slm.backend === "cb1" ? "CB1 Edge" : "Laptop"} · ${slm.latency_ms} ms · cached ${slm.tokens_cached} tok` : `${res.trace?.total_ms} ms (bypass LLM)`}</span>
+          </div>
+          <div class="text-slate-100 whitespace-pre-wrap">${esc(res.reply)}</div>
+          ${res.gcode ? `<pre class="text-xs font-mono bg-slate-900 border border-slate-800 rounded p-2 text-sky-300 overflow-x-auto">${esc(res.gcode)}</pre>` : ""}
+          ${(res.intent === "gcode" || res.intent === "emergency_stop") ? (
+            res.requires_confirm
+              ? `<button class="confirm-btn px-3 py-1 rounded bg-amber-600 hover:bg-amber-500 text-xs font-medium" data-gcode="${esc(res.gcode)}">Confirm &amp; Send to Friday</button>`
+              : res.executed
+                ? `<span class="inline-block text-xs px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono">Sent to Friday (Moonraker)</span>`
+                : `<span class="inline-block text-xs px-2 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-800/70 font-mono">Dry-Run (not sent to Friday)</span>`
+          ) : ""}
+          ${g ? `<div class="text-xs font-mono text-slate-400">Guard: ${esc(g.verdict)} — ${esc(g.reason)}</div>` : ""}
+        </div>
+      `;
+      log.appendChild(card);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function sendText(text) {
+      if (inFlight || !text.trim()) return;
+      inFlight = true;
+      const inp = document.getElementById("chatInput");
+      const btn = document.querySelector("#chatForm button[type=submit]");
+      inp.disabled = true;
+      btn.disabled = true;
+      btn.textContent = stateCache?.settings?.tier1_backend === "cb1" ? "CB1 thinking..." : "Thinking...";
+      try {
+        const res = await api("/api/chat", "POST", { text });
+        appendChat(text, res);
+        await refreshState();
+      } finally {
+        inFlight = false;
+        inp.disabled = false;
+        btn.disabled = false;
+        btn.textContent = "Send";
+        inp.focus();
+      }
+    }
+
+    document.getElementById("chatForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const inp = document.getElementById("chatInput");
+      const text = inp.value;
+      inp.value = "";
+      await sendText(text);
+    });
+
+    document.querySelectorAll(".preset").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        if (btn.dataset.sim) {
+          await api("/api/settings", "POST", { sim_mode: btn.dataset.sim });
+        }
+        await sendText(btn.dataset.text);
+      });
+    });
+
+    document.getElementById("chatLog").addEventListener("click", async e => {
+      const b = e.target.closest(".confirm-btn");
+      if (!b || b.disabled) return;
+      b.disabled = true;
+      b.textContent = "Sending to Friday...";
+      try {
+        const res = await api("/api/confirm", "POST", { gcode: b.dataset.gcode });
+        b.textContent = res.exec?.executed ? "Sent to Friday!" : "Dry-Run Confirmed";
+      } catch (_err) {
+        b.textContent = "Error";
+      }
+    });
+
+    document.getElementById("btnDryRun").addEventListener("click", async () => {
+      await api("/api/settings", "POST", { dry_run: !stateCache.settings.dry_run });
+      await refreshState();
+    });
+    document.getElementById("btnLaptop").addEventListener("click", async () => {
+      await api("/api/settings", "POST", { laptop_online: !stateCache.settings.laptop_online });
+      await refreshState();
+    });
+    document.getElementById("simSelect").addEventListener("change", async e => {
+      await api("/api/settings", "POST", { sim_mode: e.target.value });
+      await refreshState();
+    });
+    document.getElementById("backendSelect").addEventListener("change", async e => {
+      await api("/api/settings", "POST", { tier1_backend: e.target.value });
+      await refreshState();
+    });
+    document.getElementById("btnReset").addEventListener("click", async () => {
+      await api("/api/reset_chat", "POST", {});
+      document.getElementById("chatLog").innerHTML = "";
+    });
+    document.getElementById("btnRunQueue").addEventListener("click", async () => {
+      document.getElementById("btnRunQueue").textContent = "Running...";
+      await api("/api/queue/run", "POST", {});
+      document.getElementById("btnRunQueue").textContent = "Run Queued";
+      await refreshState();
+    });
+    document.getElementById("btnClearQueue").addEventListener("click", async () => {
+      await api("/api/queue/clear", "POST", {});
+      await refreshState();
+    });
+
+    refreshState();
+    setInterval(refreshState, 4000);
+  </script>
+</body>
+</html>
