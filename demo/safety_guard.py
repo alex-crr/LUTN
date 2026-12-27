@@ -293,12 +293,24 @@ def validate_execution(
             if re.search(r"\b[XYZE]-?0{3,}", line, re.IGNORECASE):
                 return GuardResult("block", False, "Malformed G92 argument", gcode=gcode, checks=checks + ["g92_malformed:FAIL"])
 
-        # Motion bounds + homed axes
+        # Motion bounds + homed axes + cold extrusion guard
         if head in {"G0", "G1"}:
+            if re.search(r"\b[XYZEF]-?0{2,}(?!\.)", line, re.IGNORECASE):
+                return GuardResult("block", False, "Malformed numeric coordinate/feedrate", gcode=gcode, checks=checks + ["malformed_num:FAIL"])
             axes_vals = re.findall(r"\b([XYZE])(-?\d+(?:\.\d+)?)", line, re.IGNORECASE)
             for ax_raw, val_raw in axes_vals:
                 ax = ax_raw.lower()
                 val = float(val_raw)
+                if ax == "e" and val != 0:
+                    nozzle_temp = float(printer_status.get("nozzle_temp", 0.0))
+                    if nozzle_temp < NOZZLE_MIN_EXTRUDE_C:
+                        return GuardResult(
+                            "block",
+                            False,
+                            f"Extrusion à froid bloquée : buse à {nozzle_temp:.1f}°C (min {NOZZLE_MIN_EXTRUDE_C:.0f}°C sur Friday). Chauffe la buse d'abord.",
+                            gcode=gcode,
+                            checks=checks + ["cold_extrusion:FAIL"],
+                        )
                 if ax in {"x", "y", "z"}:
                     if ax not in homed:
                         return GuardResult("block", False, f"Axis {ax.upper()} not homed (homed='{homed}') — run G28 first", gcode=gcode, checks=checks + [f"homed_{ax}:FAIL"])
@@ -376,6 +388,14 @@ if __name__ == "__main__":
     # Number grounding catch
     r5 = validate_execution("M104 S235", "Préchauffe la buse stp", idle_homed)
     assert r5.verdict == "clarify_intercept", r5
+
+    # Cold extrusion guard (< 170°C)
+    cold_printer = {**idle_homed, "nozzle_temp": 25.0}
+    hot_printer = {**idle_homed, "nozzle_temp": 205.0}
+    r6 = validate_execution("M83\nG1 E5 F300", "extrude 5mm", cold_printer)
+    assert not r6.allowed and "cold_extrusion:FAIL" in r6.checks, r6
+    r7 = validate_execution("M83\nG1 E5 F300", "extrude 5mm", hot_printer)
+    assert r7.allowed and r7.requires_confirm, r7
 
     # Valid command passes with requires_confirm=True
     r6 = validate_execution("M104 S205", "Chauffe la buse à 205", idle_homed)

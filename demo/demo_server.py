@@ -16,26 +16,25 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from moonraker_client import MoonrakerClient
-from safety_guard import adapt_model_output, check_emergency_stop, validate_execution
-
 DEMO_DIR = Path(__file__).resolve().parent
 LUTN_DIR = DEMO_DIR.parent
 FINETUNE_DIR = LUTN_DIR / "finetune"
+if str(FINETUNE_DIR) not in sys.path:
+    sys.path.insert(0, str(FINETUNE_DIR))
+
+from action_schema import V5_SYSTEM_PROMPT, render_action  # noqa: E402
+from moonraker_client import MoonrakerClient  # noqa: E402
+from safety_guard import check_emergency_stop, validate_execution  # noqa: E402
 
 LLAMA_SERVER_BIN = FINETUNE_DIR / ".tools" / "llama.cpp" / "build" / "bin" / "llama-server"
-TIER1_MODEL = FINETUNE_DIR / "outputs" / "v4_qwen25_05b_fren" / "lutn-v4-fren-q5_0.gguf"
-TIER2_MODEL = DEMO_DIR / "models" / "qwen2.5-coder-3b-instruct-q4_k_m.gguf"
-GRAMMAR_FILE = FINETUNE_DIR / "lutn.gbnf"
+TIER1_MODEL = FINETUNE_DIR / "outputs" / "v5_qwen25_05b_fren" / "lutn-v5-fren-q5_0.gguf"
+TIER2_MODEL_4B = LUTN_DIR / "demo" / "models" / "lutn-4b-q4_k_m.gguf"
+TIER2_MODEL = TIER2_MODEL_4B if TIER2_MODEL_4B.exists() else (DEMO_DIR / "models" / "qwen2.5-coder-3b-instruct-q4_k_m.gguf")
+GRAMMAR_FILE = FINETUNE_DIR / "lutn_v5.gbnf"
 QUEUE_FILE = DEMO_DIR / "runtime" / "escalation_queue.jsonl"
 STATIC_DIR = DEMO_DIR / "static"
 
-SYSTEM_PROMPT = (
-    'Tu es Lutin, assistant Klipper concis (<20 mots) pour l\'imprimante Friday. '
-    'Réponds uniquement en JSON: '
-    '{"intent":"gcode|answer|clarify|escalate","reply":str,"gcode":null|str,"context":[]}. '
-    "N'émets du gcode que si demandé explicitement."
-)
+SYSTEM_PROMPT = V5_SYSTEM_PROMPT
 
 STATE_SIM_PRESETS: dict[str, dict[str, Any]] = {
     "live": {},
@@ -143,7 +142,7 @@ class DemoState:
             "prompt": prompt,
             "grammar": self.grammar_text,
             "temperature": 0.0,
-            "n_predict": 96,
+            "n_predict": 48,
             "cache_prompt": True,
             "stop": ["<|im_end|>"],
         }).encode("utf-8")
@@ -163,7 +162,7 @@ class DemoState:
             "predicted_n": timings.get("predicted_n", 0),
             "raw_json": raw_obj,
         }
-        return adapt_model_output(raw_obj), meta
+        return render_action(raw_obj), meta
 
     def call_tier2(self, job: dict[str, Any]) -> tuple[str, float]:
         self.ensure_tier2()
@@ -250,7 +249,7 @@ class DemoState:
                 with self.lock:
                     self.history = [
                         {"role": "user", "content": user_text},
-                        {"role": "assistant", "content": json.dumps({"intent": "clarify", "reply": clarify_reply, "gcode": None, "context": []}, ensure_ascii=False, separators=(",", ":"))},
+                        {"role": "assistant", "content": json.dumps({"a": "clarify", "id": "which_temp"}, ensure_ascii=False, separators=(",", ":"))},
                     ]
                 return {"reply": clarify_reply, "intent": "clarify", "gcode": None, "executed": False, "requires_confirm": False, "trace": trace}
 
@@ -306,7 +305,7 @@ class DemoState:
             trace["escalation_job"] = {"id": job["id"], "status": job["status"], "contexts": contexts}
             return {"reply": reply, "intent": "escalate", "gcode": None, "executed": False, "requires_confirm": False, "trace": trace}
 
-        if intent == "answer" and "klipperscreen" in reply.lower() and status.get("online"):
+        if (parsed.get("live_status") or (intent == "answer" and "klipperscreen" in reply.lower())) and status.get("online"):
             reply = self.moonraker.format_status_reply(status)
 
         return {"reply": reply, "intent": intent, "gcode": None, "executed": False, "requires_confirm": False, "trace": trace}

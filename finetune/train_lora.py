@@ -94,11 +94,12 @@ class CausalLMCollator:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
+    parser.add_argument("--data-dir", default="data")
     parser.add_argument("--out-subdir", default="v3_qwen25_05b")
     cli_args = parser.parse_args()
 
     root = Path(__file__).resolve().parent
-    data_dir = root / "data"
+    data_dir = root / cli_args.data_dir
     out_dir = root / "outputs" / cli_args.out_subdir
     out_dir.mkdir(parents=True, exist_ok=True)
     os.environ["TENSORBOARD_LOGGING_DIR"] = str(root / "outputs" / "runs" / cli_args.out_subdir)

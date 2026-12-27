@@ -11,7 +11,7 @@
     <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
       <div>
         <h1 class="text-xl font-semibold tracking-tight">LUTN — Two-Tier Klipper Demo Studio</h1>
-        <p class="text-xs text-slate-400">Pre-LLM E-Stop · Tier-1 Edge SLM on CB1 (Qwen2.5-0.5B FR+EN Q4_0) · State-Aware Safety Guard · Tier-2 Laptop Queue (3B Coder)</p>
+        <p class="text-xs text-slate-400">Pre-LLM E-Stop · Tier-1 Edge SLM on CB1 (v5 Short Actions · Qwen2.5-0.5B FR+EN Q4_0) · State-Aware Safety Guard · Tier-2 Laptop Queue</p>
       </div>
       <div class="flex flex-wrap items-center gap-2 text-xs">
         <button id="btnDryRun" class="px-3 py-1.5 rounded-lg border font-medium"></button>
@@ -48,8 +48,8 @@
             <span id="cb1Tier1Badge" class="text-xs px-2 py-0.5 rounded-full font-mono"></span>
           </div>
           <select id="backendSelect" class="w-full text-xs bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2">
-            <option value="cb1">CB1 Edge (192.168.50.141:8090 · v4 Q4_0)</option>
-            <option value="local">Laptop Mirror (127.0.0.1:8091 · v4 Q5_0)</option>
+            <option value="cb1">CB1 Edge (192.168.50.141:8090 · v5 Q4_0)</option>
+            <option value="local">Laptop Mirror (127.0.0.1:8091 · v5 Q5_0)</option>
           </select>
         </div>
       </aside>
@@ -190,13 +190,16 @@
             <span class="font-mono text-slate-500">${slm ? `${slm.backend === "cb1" ? "CB1 Edge" : "Laptop"} · ${slm.latency_ms} ms · cached ${slm.tokens_cached} tok` : `${res.trace?.total_ms} ms (bypass LLM)`}</span>
           </div>
           <div class="text-slate-100 whitespace-pre-wrap">${esc(res.reply)}</div>
+          ${slm?.raw_json ? `<div class="text-[11px] font-mono text-slate-500">Action: ${esc(JSON.stringify(slm.raw_json))}</div>` : ""}
           ${res.gcode ? `<pre class="text-xs font-mono bg-slate-900 border border-slate-800 rounded p-2 text-sky-300 overflow-x-auto">${esc(res.gcode)}</pre>` : ""}
           ${(res.intent === "gcode" || res.intent === "emergency_stop") ? (
             res.requires_confirm
               ? `<button class="confirm-btn px-3 py-1 rounded bg-amber-600 hover:bg-amber-500 text-xs font-medium" data-gcode="${esc(res.gcode)}">Confirm &amp; Send to Friday</button>`
-              : res.executed
-                ? `<span class="inline-block text-xs px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono">Sent to Friday (Moonraker)</span>`
-                : `<span class="inline-block text-xs px-2 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-800/70 font-mono">Dry-Run (not sent to Friday)</span>`
+              : res.trace?.exec?.error
+                ? `<span class="inline-block text-xs px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 font-mono">Klipper error: ${esc(res.trace.exec.error)}</span>`
+                : res.executed
+                  ? `<span class="inline-block text-xs px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono">Sent to Friday (Moonraker)</span>`
+                  : `<span class="inline-block text-xs px-2 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-800/70 font-mono">Dry-Run (not sent to Friday)</span>`
           ) : ""}
           ${g ? `<div class="text-xs font-mono text-slate-400">Guard: ${esc(g.verdict)} — ${esc(g.reason)}</div>` : ""}
         </div>
@@ -250,7 +253,12 @@
       b.textContent = "Sending to Friday...";
       try {
         const res = await api("/api/confirm", "POST", { gcode: b.dataset.gcode });
-        b.textContent = res.exec?.executed ? "Sent to Friday!" : "Dry-Run Confirmed";
+        if (res.exec?.error) {
+          b.textContent = "Klipper Error";
+          b.insertAdjacentHTML("afterend", `<div class="mt-1 text-xs px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 font-mono">Klipper error: ${esc(res.exec.error)}</div>`);
+        } else {
+          b.textContent = res.exec?.executed ? "Sent to Friday!" : "Dry-Run Confirmed";
+        }
       } catch (_err) {
         b.textContent = "Error";
       }

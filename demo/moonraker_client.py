@@ -86,17 +86,36 @@ class MoonrakerClient:
             snap["printer_cfg"] = self._fetch_tail("/server/files/config/printer.cfg", max_bytes=8192)
         return snap
 
+    def _extract_error(self, exc: Exception) -> str:
+        if isinstance(exc, urllib.error.HTTPError):
+            try:
+                body = exc.read().decode("utf-8", errors="replace")
+                data = json.loads(body)
+                msg = data.get("error", {}).get("message")
+                if msg:
+                    return str(msg)
+                return body or f"HTTP {exc.code}"
+            except Exception:
+                return f"HTTP {exc.code}: {exc.reason}"
+        return str(exc)
+
     def send_gcode(self, gcode: str, dry_run: bool = True) -> dict[str, Any]:
         if dry_run:
             return {"executed": False, "dry_run": True, "gcode": gcode, "detail": "Dry-run: non envoyé à Klipper."}
         q = urllib.parse.urlencode({"script": gcode})
         req = urllib.request.Request(f"{self.base_url}/printer/gcode/script?{q}", method="POST")
-        with urllib.request.urlopen(req, timeout=5.0) as resp:
-            return {"executed": True, "dry_run": False, "gcode": gcode, "response": json.loads(resp.read().decode("utf-8"))}
+        try:
+            with urllib.request.urlopen(req, timeout=45.0) as resp:
+                return {"executed": True, "dry_run": False, "gcode": gcode, "response": json.loads(resp.read().decode("utf-8"))}
+        except Exception as exc:
+            return {"executed": False, "dry_run": False, "gcode": gcode, "error": self._extract_error(exc)}
 
     def emergency_stop(self, dry_run: bool = True) -> dict[str, Any]:
         if dry_run:
             return {"executed": False, "dry_run": True, "endpoint": "/printer/emergency_stop", "detail": "Dry-run: arrêt d'urgence simulé."}
         req = urllib.request.Request(f"{self.base_url}/printer/emergency_stop", method="POST")
-        with urllib.request.urlopen(req, timeout=3.0) as resp:
-            return {"executed": True, "dry_run": False, "response": json.loads(resp.read().decode("utf-8"))}
+        try:
+            with urllib.request.urlopen(req, timeout=3.0) as resp:
+                return {"executed": True, "dry_run": False, "response": json.loads(resp.read().decode("utf-8"))}
+        except Exception as exc:
+            return {"executed": False, "dry_run": False, "endpoint": "/printer/emergency_stop", "error": self._extract_error(exc)}
