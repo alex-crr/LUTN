@@ -186,9 +186,27 @@ def render_action(obj: dict[str, Any]) -> dict[str, Any]:
         x, y = _fmt_num(obj["x"]), _fmt_num(obj["y"])
         return {"intent": "gcode", "reply": f"Déplacement vers X{x} Y{y}.", "gcode": f"G90\nG0 X{x} Y{y} F6000", "context": [], "live_status": False}
 
+    if a == "move_x":
+        x = _fmt_num(obj["x"])
+        return {"intent": "gcode", "reply": f"Déplacement vers X{x}.", "gcode": f"G90\nG0 X{x} F6000", "context": [], "live_status": False}
+
+    if a == "move_y":
+        y = _fmt_num(obj["y"])
+        return {"intent": "gcode", "reply": f"Déplacement vers Y{y}.", "gcode": f"G90\nG0 Y{y} F6000", "context": [], "live_status": False}
+
     if a == "move_z":
         z = _fmt_num(obj["z"])
         return {"intent": "gcode", "reply": f"Déplacement vers Z{z}.", "gcode": f"G90\nG0 Z{z} F600", "context": [], "live_status": False}
+
+    if a == "move_xyz":
+        x, y, z = _fmt_num(obj["x"]), _fmt_num(obj["y"]), _fmt_num(obj["z"])
+        return {"intent": "gcode", "reply": f"Déplacement vers X{x} Y{y} Z{z}.", "gcode": f"G90\nG0 X{x} Y{y} F6000\nG0 Z{z} F600", "context": [], "live_status": False}
+
+    if a == "seq":
+        steps = [render_action(s) for s in obj["s"]]
+        gcodes = [st["gcode"] for st in steps if st.get("gcode")]
+        replies = [st["reply"] for st in steps if st.get("reply")]
+        return {"intent": "gcode", "reply": " ".join(replies), "gcode": "\n".join(gcodes), "context": [], "live_status": False}
 
     if a == "extrude":
         mm = obj["mm"]

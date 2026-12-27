@@ -232,6 +232,15 @@ def validate_execution(
             rel_mode = False
         elif head == "G91":
             rel_mode = True
+        elif head == "G28":
+            toks = {t.upper() for t in line.split()[1:]}
+            axes_in_g28 = toks & {"X", "Y", "Z"}
+            if not axes_in_g28:
+                homed = "xyz"
+            else:
+                for ax_ch in axes_in_g28:
+                    if ax_ch.lower() not in homed:
+                        homed += ax_ch.lower()
         elif head == "M114":
             return GuardResult("status_intercept", True, "Read live position/temps from Moonraker", gcode=gcode, checks=checks + ["m114->moonraker"])
 
@@ -396,6 +405,11 @@ if __name__ == "__main__":
     assert not r6.allowed and "cold_extrusion:FAIL" in r6.checks, r6
     r7 = validate_execution("M83\nG1 E5 F300", "extrude 5mm", hot_printer)
     assert r7.allowed and r7.requires_confirm, r7
+
+    # G28 in multi-line script updates homed axes for subsequent moves
+    unhomed = {**idle_homed, "homed_axes": ""}
+    r8 = validate_execution("G28\nG90\nG0 X0 Y0 F6000\nG0 Z100 F600", "home and move to 0 0 100", unhomed)
+    assert r8.allowed and r8.requires_confirm, r8
 
     # Valid command passes with requires_confirm=True
     r6 = validate_execution("M104 S205", "Chauffe la buse à 205", idle_homed)

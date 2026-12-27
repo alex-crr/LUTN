@@ -27,7 +27,7 @@ from moonraker_client import MoonrakerClient  # noqa: E402
 from safety_guard import check_emergency_stop, validate_execution  # noqa: E402
 
 LLAMA_SERVER_BIN = FINETUNE_DIR / ".tools" / "llama.cpp" / "build" / "bin" / "llama-server"
-TIER1_MODEL = FINETUNE_DIR / "outputs" / "v5_qwen25_05b_fren" / "lutn-v5-fren-q5_0.gguf"
+TIER1_MODEL = FINETUNE_DIR / "outputs" / "v51_qwen25_05b_fren" / "lutn-v51-fren-q5_0.gguf"
 TIER2_MODEL_4B = LUTN_DIR / "demo" / "models" / "lutn-4b-q4_k_m.gguf"
 TIER2_MODEL = TIER2_MODEL_4B if TIER2_MODEL_4B.exists() else (DEMO_DIR / "models" / "qwen2.5-coder-3b-instruct-q4_k_m.gguf")
 GRAMMAR_FILE = FINETUNE_DIR / "lutn_v5.gbnf"
@@ -68,14 +68,14 @@ class DemoState:
             self._wait_health("http://127.0.0.1:8091", timeout=25.0)
 
     def ensure_tier2(self) -> None:
-        """Lazy-start Tier-2 3B server only when an escalation actually runs."""
+        """Lazy-start Tier-2 4B server only when an escalation actually runs."""
         if self.tier2_proc is None and LLAMA_SERVER_BIN.exists() and TIER2_MODEL.exists():
             self.tier2_proc = subprocess.Popen(
-                [str(LLAMA_SERVER_BIN), "-m", str(TIER2_MODEL), "--host", "127.0.0.1", "--port", "8092", "-t", "8", "-c", "2048", "-ngl", "0"],
+                [str(LLAMA_SERVER_BIN), "-m", str(TIER2_MODEL), "--host", "127.0.0.1", "--port", "8092", "-t", "8", "-c", "3072", "-ngl", "0", "--no-webui"],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
-            self._wait_health("http://127.0.0.1:8092", timeout=30.0)
+            self._wait_health("http://127.0.0.1:8092", timeout=35.0)
 
     def stop_servers(self) -> None:
         for p in (self.tier1_proc, self.tier2_proc):
@@ -142,7 +142,7 @@ class DemoState:
             "prompt": prompt,
             "grammar": self.grammar_text,
             "temperature": 0.0,
-            "n_predict": 48,
+            "n_predict": 64,
             "cache_prompt": True,
             "stop": ["<|im_end|>"],
         }).encode("utf-8")
@@ -171,29 +171,34 @@ class DemoState:
         klippy = snap.get("klippy_log_tail", "")[-3000:]
         cfg = snap.get("printer_cfg", "")[-3000:]
         sys_msg = (
-            "Tu es l'assistant expert Klipper (Tier-2 PC) pour l'imprimante 3D Friday. "
-            "Analyse la demande et le snapshot Moonraker ci-dessous, puis donne un diagnostic précis et actionnable en français."
+            "Tu es Lutin Expert (Tier-2 PC), assistant Klipper spécialisé pour l'imprimante 3D Friday. "
+            "Analyse la demande et le snapshot Moonraker ci-dessous. En dépannage, pose des questions ciblées "
+            "pour isoler la panne avant de conclure, ou donne un diagnostic précis et actionnable en français."
         )
-        user_msg = (
+        initial_ctx = (
             f"Demande utilisateur: {job['user_text']}\n\n"
             f"État Moonraker: {json.dumps(st, ensure_ascii=False)}\n"
             + (f"\nExtrait klippy.log:\n```\n{klippy}\n```\n" if klippy else "")
             + (f"\nExtrait printer.cfg:\n```\n{cfg}\n```\n" if cfg else "")
         )
-        prompt = (
-            f"<|im_start|>system\n{sys_msg}<|im_end|>\n"
-            f"<|im_start|>user\n{user_msg}<|im_end|>\n<|im_start|>assistant\n"
-        )
+        msgs = job.get("messages") or [{"role": "user", "content": initial_ctx}]
+        parts = [f"<|im_start|>system\n{sys_msg}<|im_end|>\n"]
+        for idx_m, m in enumerate(msgs):
+            content = initial_ctx if idx_m == 0 and m["role"] == "user" else m["content"]
+            parts.append(f"<|im_start|>{m['role']}\n{content}<|im_end|>\n")
+        parts.append("<|im_start|>assistant\n")
+        prompt = "".join(parts)
         payload = json.dumps({
             "prompt": prompt,
             "temperature": 0.2,
-            "n_predict": 320,
+            "repeat_penalty": 1.12,
+            "n_predict": 450,
             "cache_prompt": True,
             "stop": ["<|im_end|>"],
         }).encode("utf-8")
         req = urllib.request.Request("http://127.0.0.1:8092/completion", data=payload, headers={"Content-Type": "application/json"}, method="POST")
         t0 = time.perf_counter()
-        with urllib.request.urlopen(req, timeout=90.0) as resp:
+        with urllib.request.urlopen(req, timeout=120.0) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         ms = round((time.perf_counter() - t0) * 1000, 1)
         return data.get("content", "").strip(), ms
@@ -289,12 +294,14 @@ class DemoState:
                 "contexts": contexts,
                 "snapshot": snap,
                 "status": "queued",
+                "messages": [{"role": "user", "content": user_text}],
                 "tier2_reply": None,
                 "tier2_ms": None,
             }
             if self.laptop_online:
                 t2_reply, t2_ms = self.call_tier2(job)
                 job["status"] = "done"
+                job["messages"].append({"role": "assistant", "content": t2_reply})
                 job["tier2_reply"] = t2_reply
                 job["tier2_ms"] = t2_ms
                 reply = t2_reply
@@ -316,8 +323,32 @@ class DemoState:
         updated = []
         for job in q:
             if job.get("status") == "queued":
+                if not job.get("messages"):
+                    job["messages"] = [{"role": "user", "content": job["user_text"]}]
                 t2_reply, t2_ms = self.call_tier2(job)
                 job["status"] = "done"
+                job["messages"].append({"role": "assistant", "content": t2_reply})
+                job["tier2_reply"] = t2_reply
+                job["tier2_ms"] = t2_ms
+            updated.append(job)
+        with self.lock:
+            self.save_queue(updated)
+        return updated
+
+    def reply_escalation(self, job_id: str, user_reply: str) -> list[dict[str, Any]]:
+        with self.lock:
+            q = self.load_queue()
+        updated = []
+        for job in q:
+            if job.get("id") == job_id:
+                msgs = job.get("messages") or [{"role": "user", "content": job["user_text"]}]
+                if job.get("tier2_reply") and len(msgs) == 1:
+                    msgs.append({"role": "assistant", "content": job["tier2_reply"]})
+                msgs.append({"role": "user", "content": user_reply})
+                job["messages"] = msgs
+                t2_reply, t2_ms = self.call_tier2(job)
+                job["status"] = "done"
+                job["messages"].append({"role": "assistant", "content": t2_reply})
                 job["tier2_reply"] = t2_reply
                 job["tier2_ms"] = t2_ms
             updated.append(job)
@@ -395,6 +426,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json({"ok": True})
             if self.path == "/api/queue/run":
                 q = STATE.run_pending_escalations()
+                return self._send_json({"ok": True, "queue": q})
+            if self.path == "/api/queue/reply":
+                q = STATE.reply_escalation(body.get("id", ""), body.get("text", ""))
                 return self._send_json({"ok": True, "queue": q})
             if self.path == "/api/queue/clear":
                 with STATE.lock:

@@ -11,7 +11,7 @@
     <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
       <div>
         <h1 class="text-xl font-semibold tracking-tight">LUTN — Two-Tier Klipper Demo Studio</h1>
-        <p class="text-xs text-slate-400">Pre-LLM E-Stop · Tier-1 Edge SLM on CB1 (v5 Short Actions · Qwen2.5-0.5B FR+EN Q4_0) · State-Aware Safety Guard · Tier-2 Laptop Queue</p>
+        <p class="text-xs text-slate-400">Pre-LLM E-Stop · Tier-1 Edge SLM on CB1 (v5.1 Short Actions · Qwen2.5-0.5B FR+EN Q4_0) · State-Aware Safety Guard · Tier-2 Laptop (Lutin 4B)</p>
       </div>
       <div class="flex flex-wrap items-center gap-2 text-xs">
         <button id="btnDryRun" class="px-3 py-1.5 rounded-lg border font-medium"></button>
@@ -48,8 +48,8 @@
             <span id="cb1Tier1Badge" class="text-xs px-2 py-0.5 rounded-full font-mono"></span>
           </div>
           <select id="backendSelect" class="w-full text-xs bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2">
-            <option value="cb1">CB1 Edge (192.168.50.141:8090 · v5 Q4_0)</option>
-            <option value="local">Laptop Mirror (127.0.0.1:8091 · v5 Q5_0)</option>
+            <option value="cb1">CB1 Edge (192.168.50.141:8090 · v5.1 Q4_0)</option>
+            <option value="local">Laptop Mirror (127.0.0.1:8091 · v5.1 Q5_0)</option>
           </select>
         </div>
       </aside>
@@ -80,7 +80,7 @@
         <div class="flex items-center justify-between pb-3 border-b border-slate-800">
           <div>
             <h2 class="text-sm font-semibold">Tier-2 Laptop Queue</h2>
-            <p class="text-xs text-slate-400">Qwen2.5-Coder-3B + Moonraker snapshots</p>
+            <p class="text-xs text-slate-400">Lutin 4B (Qwen3-4B QLoRA) + Moonraker snapshots</p>
           </div>
           <div class="flex gap-1.5 text-xs">
             <button id="btnRunQueue" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-medium">Run Queued</button>
@@ -153,7 +153,14 @@
         box.innerHTML = `<div class="text-slate-500 italic">No escalated jobs yet. Try preset #7!</div>`;
         return;
       }
-      box.innerHTML = q.slice().reverse().map(j => `
+      box.innerHTML = q.slice().reverse().map(j => {
+        const msgs = j.messages && j.messages.length ? j.messages : [{ role: "user", content: j.user_text }, ...(j.tier2_reply ? [{ role: "assistant", content: j.tier2_reply }] : [])];
+        const threadHtml = msgs.slice(1).map(m => `
+          <div class="p-2 rounded ${m.role === "assistant" ? "bg-slate-900 border border-slate-800 text-slate-200" : "bg-sky-950/60 border border-sky-900 text-sky-200"} whitespace-pre-wrap">
+            <span class="font-semibold text-[10px] uppercase tracking-wider text-slate-400">${m.role === "assistant" ? "Lutin 4B" : "Vous"}</span><br/>${esc(m.content)}
+          </div>
+        `).join("");
+        return `
         <div class="bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2">
           <div class="flex items-center justify-between">
             <span class="font-mono text-slate-400">#${esc(j.id)} · ${esc(j.created_at)}</span>
@@ -161,9 +168,17 @@
           </div>
           <div class="font-medium text-slate-200">${esc(j.user_text)}</div>
           <div class="text-slate-400">Contexts: ${esc((j.contexts || []).join(", "))}</div>
-          ${j.tier2_reply ? `<div class="p-2 rounded bg-slate-900 border border-slate-800 text-slate-200 whitespace-pre-wrap">${esc(j.tier2_reply)}</div><div class="text-slate-500 font-mono">Tier-2 time: ${j.tier2_ms} ms</div>` : ""}
+          ${threadHtml}
+          ${j.tier2_ms ? `<div class="text-slate-500 font-mono">Tier-2 time: ${j.tier2_ms} ms</div>` : ""}
+          ${j.status === "done" ? `
+            <form class="tier2-reply-form flex gap-1.5 pt-1" data-id="${esc(j.id)}">
+              <input type="text" placeholder="Répondre à Lutin 4B..." class="flex-1 text-xs bg-slate-900 border border-slate-700 rounded px-2 py-1 focus:outline-none focus:border-indigo-500" />
+              <button type="submit" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-medium">Reply</button>
+            </form>
+          ` : ""}
         </div>
-      `).join("");
+      `;
+      }).join("");
     }
 
     function appendChat(userText, res) {
@@ -293,6 +308,27 @@
     document.getElementById("btnClearQueue").addEventListener("click", async () => {
       await api("/api/queue/clear", "POST", {});
       await refreshState();
+    });
+
+    document.getElementById("queueList").addEventListener("submit", async e => {
+      const form = e.target.closest(".tier2-reply-form");
+      if (!form) return;
+      e.preventDefault();
+      const inp = form.querySelector("input");
+      const btn = form.querySelector("button");
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.disabled = true;
+      btn.disabled = true;
+      btn.textContent = "...";
+      try {
+        await api("/api/queue/reply", "POST", { id: form.dataset.id, text });
+        await refreshState();
+      } finally {
+        inp.disabled = false;
+        btn.disabled = false;
+        btn.textContent = "Reply";
+      }
     });
 
     refreshState();

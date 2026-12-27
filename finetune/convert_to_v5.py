@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from action_schema import V5_SYSTEM_PROMPT, render_action, v4_to_v5_action
+from extra_v5_examples import get_extra_v5_rows
 
 
 def norm_gcode(s: str | None) -> str | None:
@@ -16,7 +17,7 @@ def norm_gcode(s: str | None) -> str | None:
     return "\n".join(re.sub(r"\s+", " ", ln.strip().upper()) for ln in s.strip().splitlines() if ln.strip())
 
 
-def convert_split(src: Path, dst: Path) -> None:
+def convert_split(src: Path, dst: Path, extra_rows: list[dict] | None = None) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     rows = [json.loads(ln) for ln in src.read_text(encoding="utf-8").splitlines() if ln.strip()]
     out_lines: list[str] = []
@@ -43,14 +44,20 @@ def convert_split(src: Path, dst: Path) -> None:
                 new_msgs.append({"role": "assistant", "content": json.dumps(v5_obj, ensure_ascii=False, separators=(",", ":"))})
         out_lines.append(json.dumps({"messages": new_msgs}, ensure_ascii=False))
 
+    if extra_rows:
+        for erow in extra_rows:
+            total_turns += 1
+            out_lines.append(json.dumps(erow, ensure_ascii=False))
+
     dst.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
-    print(f"{src.name} -> {dst}: {len(rows)} rows, {total_turns} assistant turns, gcode_mismatches={gcode_mismatches}")
+    print(f"{src.name} -> {dst}: {len(out_lines)} rows, {total_turns} assistant turns, gcode_mismatches={gcode_mismatches}")
     assert gcode_mismatches == 0, f"Found {gcode_mismatches} G-code round-trip mismatches!"
 
 
 def main() -> None:
     root = Path(__file__).resolve().parent
-    convert_split(root / "data" / "train.jsonl", root / "data_v5" / "train.jsonl")
+    extra = get_extra_v5_rows()
+    convert_split(root / "data" / "train.jsonl", root / "data_v5" / "train.jsonl", extra_rows=extra)
     convert_split(root / "data" / "eval.jsonl", root / "data_v5" / "eval.jsonl")
 
 

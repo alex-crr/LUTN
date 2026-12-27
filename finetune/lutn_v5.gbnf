@@ -1,4 +1,7 @@
-root        ::= nozzle | bed | temps | fan | fan-lock | home | move | move-xy | move-z | extrude | tool | pid | start-print | cmd | clarify | escalate | noop | offtopic | chat | live-status | faq
+root        ::= leaf-cmd | seq | clarify | escalate | noop | offtopic | chat | live-status | faq
+
+leaf-cmd    ::= nozzle | bed | temps | fan | fan-lock | home | move | move-x | move-y | move-z | move-xy | move-xyz | extrude | tool | pid | start-print | cmd
+seq         ::= "{\"a\":\"seq\",\"s\":[" leaf-cmd "," leaf-cmd "]}"
 
 nozzle      ::= "{\"a\":\"nozzle\",\"t\":" uint (",\"w\":1")? "}"
 bed         ::= "{\"a\":\"bed\",\"t\":" uint (",\"w\":1")? "}"
@@ -7,8 +10,11 @@ fan         ::= "{\"a\":\"fan\",\"p\":" uint (",\"l\":" bit)? "}"
 fan-lock    ::= "{\"a\":\"fan_lock\",\"l\":" bit "}"
 home        ::= "{\"a\":\"home\"" (",\"ax\":" hax)? "}"
 move        ::= "{\"a\":\"move\",\"ax\":" axis ",\"mm\":" num "}"
-move-xy     ::= "{\"a\":\"move_xy\",\"x\":" num ",\"y\":" num "}"
+move-x      ::= "{\"a\":\"move_x\",\"x\":" num "}"
+move-y      ::= "{\"a\":\"move_y\",\"y\":" num "}"
 move-z      ::= "{\"a\":\"move_z\",\"z\":" num "}"
+move-xy     ::= "{\"a\":\"move_xy\",\"x\":" num ",\"y\":" num "}"
+move-xyz    ::= "{\"a\":\"move_xyz\",\"x\":" num ",\"y\":" num ",\"z\":" num "}"
 extrude     ::= "{\"a\":\"extrude\",\"mm\":" num "}"
 tool        ::= "{\"a\":\"tool\",\"n\":" uint "}"
 pid         ::= "{\"a\":\"pid\",\"part\":" part ",\"t\":" uint "}"

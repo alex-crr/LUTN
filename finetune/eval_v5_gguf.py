@@ -96,7 +96,7 @@ def main() -> None:
                     "prompt": prompt,
                     "grammar": grammar_text,
                     "temperature": 0.0,
-                    "n_predict": 48,
+                    "n_predict": 64,
                     "stop": ["<|im_end|>"],
                 },
                 timeout=30.0,

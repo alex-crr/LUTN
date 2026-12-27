@@ -1,0 +1,6 @@
+{
+  "model": "Qwen/Qwen3-4B-Instruct-2507",
+  "train_s": 119.7,
+  "peak_vram_gb": 7.24,
+  "eval_loss": 1.6879
+}

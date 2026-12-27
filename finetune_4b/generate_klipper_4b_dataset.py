@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate French/Franglais Klipper macro-authoring & diagnostic dataset for Qwen3-4B QLoRA."""
+"""Generate French/Franglais Klipper macro-authoring & interactive multi-turn troubleshooting dataset for Qwen3-4B QLoRA."""
 
 from __future__ import annotations
 
@@ -12,13 +12,12 @@ SYSTEM_PROMPT = (
     "(Anet AM8 rebuild, BTT CB1, TMC2209 sensorless X/Y, BLTouch safe_z_home 90,140, "
     "Z_TILT_ADJUST, BED_MESH_CALIBRATE ADAPTIVE=1, M106 verrouillable L0/L1, changeur d'outil M6 T0..T3, "
     "limites buse 270°C / min_extrude_temp 170°C / lit 100°C). "
-    "Réponds en français concis et précis. Fournis du Jinja2 Klipper valide, ne fabrique jamais de "
-    "paramètres G-code inexistants, et explique clairement les limites natives de Klipper si nécessaire."
+    "Réponds en français concis et précis. En dépannage, pose des questions ciblées pour isoler la panne "
+    "avant de conclure ; en écriture de macros, fournis du Jinja2 Klipper valide sans inventer de paramètres."
 )
 
-# Family-grouped examples: (family, user_prompt, assistant_reply)
-FAMILIES: list[tuple[str, str, str]] = [
-    # 1. Filament load / unload macros
+# Single-turn macro & Klipper knowledge: (family, user_prompt, assistant_reply)
+SINGLE_FAMILIES: list[tuple[str, str, str]] = [
     (
         "macro_load_filament",
         "Écris une macro Klipper LOAD_FILAMENT pour Friday avec vérification de température minimum et vitesse lente.",
@@ -63,7 +62,6 @@ gcode:
   RESTORE_GCODE_STATE NAME=unload_state
 ```""",
     ),
-    # 2. Safe pause / park / maintenance
     (
         "macro_park",
         "Crée une macro PARK_HEAD qui gare la tête en X10 Y210 et monte Z de 15 mm sans dépasser position_max.",
@@ -91,30 +89,6 @@ gcode:
 ```""",
     ),
     (
-        "macro_park",
-        "Comment écrire une macro SAFE_Z_HOP qui remonte Z de 20 mm seulement si Z est homé et sous 230 mm ?",
-        """Voici la macro conditionnelle basée sur `printer.toolhead.homed_axes` et `axis_maximum.z` :
-
-```ini
-[gcode_macro SAFE_Z_HOP]
-gcode:
-  {% set dz = params.DZ|default(20)|float %}
-  {% if "z" in printer.toolhead.homed_axes %}
-    {% set cur_z = printer.toolhead.position.z|float %}
-    {% set max_z = printer.toolhead.axis_maximum.z|float %}
-    {% if cur_z + dz <= max_z %}
-      SAVE_GCODE_STATE NAME=z_hop_state
-      G91
-      G0 Z{dz} F600
-      RESTORE_GCODE_STATE NAME=z_hop_state
-    {% else %}
-      RESPOND TYPE=error MSG="Z dépasserait {max_z} mm."
-    {% endif %}
-  {% endif %}
-```""",
-    ),
-    # 3. Sensorless homing & Klipper physical/API limitations
-    (
         "sensorless_limits",
         "Je veux une macro qui fait G28 X (sensorless) puis avance en X+ avec G1 jusqu'à taper le bord opposé et me donner la longueur de l'axe.",
         """En Klipper standard, **une macro G-code ne peut pas faire ça directement** :
@@ -123,24 +97,13 @@ gcode:
 3. Il n'existe pas de paramètre `G1 X300 STOP_ON_STALL=1` dans Klipper.
 
 **Solutions réelles :**
-- **Méthode propre (`klippy/extras/axis_measure.py`) :** écrire un module Python Klipper qui appelle `phoming.probing_move()` / `manual_move` avec un second endstop virtuel `tmc2209_stepper_x:virtual_endstop` dans la direction positive, puis expose `MEASURE_AXIS_LENGTH AXIS=X`.
-- **Méthode manuelle simple :** fais `G28 X`, déplace par petits pas (`G91` / `G0 X10`) ou `SET_KINEMATIC_POSITION` prudemment jusqu'à la butée mécanique et lis `M114`.""",
-    ),
-    (
-        "sensorless_limits",
-        "Pourquoi mon homing sensorless X sur TMC2209 ne déclenche pas ou tape trop fort sur Friday ?",
-        """Sur Friday (`tmc2209_stepper_x`, `diag_pin: PC4`, `homing_retract_dist: 0`), vérifie ces 4 points :
-1. **`driver_SGTHRS` :** plus la valeur est élevée (0–255), plus StallGuard est sensible. Commence vers `60–90` et ajuste par pas de `5` via `SET_TMC_FIELD STEPPER=stepper_x FIELD=SGTHRS VALUE=75`.
-2. **`homing_speed` :** StallGuard2 a besoin de vitesse suffisante (`60 mm/s` sur Friday). Trop lent (<20 mm/s) = pas de détection.
-3. **`stealthchop_threshold` :** garde `0` ou `999999` de façon cohérente avec ton tuning `SGTHRS` (StallGuard2 fonctionne en SpreadCycle ou StealthChop selon config, ne change pas de mode en plein homing).
-4. **Refroidissement / pause :** attends ~2 s avant un second `G28 X` (ou utilise une macro `HOME_X` qui baisse temporairement `run_current` via `SET_TMC_CURRENT`).""",
+- **Méthode propre (`klippy/extras/axis_measure.py`) :** écrire un module Python Klipper qui appelle `phoming.probing_move()` avec un second endstop virtuel `tmc2209_stepper_x:virtual_endstop` en direction positive, puis expose `MEASURE_AXIS_LENGTH AXIS=X`.
+- **Méthode manuelle :** `G28 X`, déplace par petits pas (`G91` / `G0 X10`) prudemment jusqu'à la butée et lis `M114`.""",
     ),
     (
         "sensorless_macro",
         "Écris une macro HOME_X_SAFE qui baisse le courant TMC2209 à 0.45A pendant le homing X puis remet 0.8A.",
-        """C'est la bonne pratique Klipper pour le sensorless homing :
-
-```ini
+        """```ini
 [gcode_macro HOME_X_SAFE]
 gcode:
   {% set run_cur = printer.configfile.settings['tmc2209 stepper_x'].run_current|float %}
@@ -153,25 +116,21 @@ gcode:
   SET_TMC_CURRENT STEPPER=stepper_x CURRENT={run_cur}
 ```""",
     ),
-    # 4. Friday-specific quirks: M106 lock & M6 toolchanger
     (
         "friday_fan_lock",
         "Explique comment fonctionne le verrouillage M106 sur Friday et comment forcer le ventilo à 50% malgré un verrou actif.",
-        """Sur Friday, la macro `M106` gère un flag de verrouillage (`L1` verrouille, `L0` déverrouille). Si le slicer envoie `M106 S255` alors que le verrou est actif, Klipper répond `FAN LOCK ON SEND M106 L0 TO REMOVE`.
-
+        """Sur Friday, `M106` gère un verrou (`L1` verrouille, `L0` déverrouille). Si le verrou est actif, Klipper répond `FAN LOCK ON SEND M106 L0 TO REMOVE`.
 Pour déverrouiller puis régler à 50% (`S128`) :
 ```gcode
 M106 L0
 M106 S128
 ```
-Ou directement dans une macro de fin/couche : `M106 S128 L0`.""",
+Ou en une ligne : `M106 S128 L0`.""",
     ),
     (
         "friday_m6",
-        "Écris une macro POST_TOOLCHANGE qui attend 180s max après M6 T1 puis purge 20 mm si la buse est >= 190°C.",
-        """Voici comment enchaîner le changement d'outil manuel `M6` avec une purge sécurisée :
-
-```ini
+        "Écris une macro POST_TOOLCHANGE qui attend après M6 T1 puis purge 20 mm si la buse est >= 190°C.",
+        """```ini
 [gcode_macro POST_TOOLCHANGE]
 gcode:
   {% set tool = params.T|default(0)|int %}
@@ -186,7 +145,6 @@ gcode:
   {% endif %}
 ```""",
     ),
-    # 5. Preheat & heatsoak + START_PRINT
     (
         "macro_preheat",
         "Écris une macro HEAT_SOAK_PLA qui chauffe le lit à 60°C, attend, fait Z_TILT_ADJUST puis BED_MESH_CALIBRATE ADAPTIVE=1.",
@@ -202,132 +160,157 @@ gcode:
   Z_TILT_ADJUST
   G28 Z
   BED_MESH_CALIBRATE ADAPTIVE=1
-```
-*(Chauffer la buse à 150°C évite le suintement pendant le palpage tout en dilatant légèrement le bloc.)*""",
-    ),
-    (
-        "macro_preheat",
-        "Comment modifier START_PRINT pour ne lancer Z_TILT_ADJUST que si ce n'est pas déjà fait dans la session ?",
-        """Vérifie `printer.z_tilt.applied` dans Jinja2 :
-
-```ini
-{% if not printer.z_tilt.applied %}
-  Z_TILT_ADJUST
-  G28 Z
-{% endif %}
-BED_MESH_CALIBRATE ADAPTIVE=1
 ```""",
     ),
-    # 6. Klippy.log & printer.cfg troubleshooting
     (
         "diag_klippy_log",
         "klippy.log affiche 'Move exceeds maximum extrusion (2.450mm^2 vs 0.640mm^2)'. D'où ça vient et comment corriger ?",
-        """Klipper bloque une extrusion trop grande sur un seul `G1` par sécurité (`max_extrude_cross_section`, défaut `4 * nozzle_diameter^2 ≈ 0.64 mm²`).
-Causes fréquentes :
-1. `G92 E0` oublié avant une purge/reprise (l'extrudeur passe de `E0` à `E50` d'un coup en mode absolu `M82`).
-2. `M83` (relatif) manquant dans une macro de purge/chargement.
-**Fix recommandé :** garde `M83` + `SAVE_GCODE_STATE`/`RESTORE_GCODE_STATE` dans tes macros plutôt que d'augmenter aveuglément `max_extrude_cross_section` dans `[extruder]`.""",
+        """Klipper bloque une extrusion trop grande sur un seul `G1` (`max_extrude_cross_section`, défaut ~0.64 mm²).
+Causes fréquentes : `G92 E0` oublié avant purge en mode absolu `M82`, ou `M83` manquant dans une macro.
+**Fix recommandé :** ajoute `M83` + `SAVE_GCODE_STATE`/`RESTORE_GCODE_STATE` dans tes macros.""",
     ),
-    (
-        "diag_klippy_log",
-        "klippy.log montre 'MCU mcu shutdown: Timer too close' pendant un print avec input shaper / bed mesh. Que vérifier sur CB1 ?",
-        """`Timer too close` signifie que le CB1 (ou le lien USB/UART vers la carte mère) a pris du retard temps réel :
-1. Vérifie que `nice -n 19` et `-t 2` sont bien utilisés pour tout processus annexe (comme `llama-server`), sans swap actif excessif.
-2. Vérifie l'alimentation 5V du CB1 et le câble USB vers le MCU (évite les câbles longs/non blindés).
-3. Réduis `microsteps` (ex. `16` au lieu de `64`/`128` sur X/Y/Z) ou `baud` si UART saturé, et vérifie dans `klippy.log` les pics `bytes_retransmit` / `host_buffer`.""",
-    ),
-    (
-        "diag_klippy_log",
-        "Erreur Klipper: 'BLTouch failed to verify sensor state' au lancement de BED_MESH_CALIBRATE.",
-        """Le BLTouch ne confirme pas l'état de sa pointe (`sensor_pin` / `control_pin`) :
-1. Vérifie que la tige coulisse sans frottement et nettoie-la à l'IPA (sans graisse).
-2. Teste manuellement : `BLTOUCH_DEBUG COMMAND=pin_down`, `QUERY_PROBE` (doit être `open`), `BLTOUCH_DEBUG COMMAND=pin_up`, `QUERY_PROBE`.
-3. Vérifie le connecteur PA6/PA7 sur la carte mère : un faux contact intermittent pendant le mouvement X/Y déclenche exactement cette erreur.""",
-    ),
-    (
-        "diag_printer_cfg",
-        "Dans printer.cfg, Friday a position_endstop: -30 et position_min: -100 sur X, mais position_max: 227. Pourquoi ?",
-        """C'est normal sur une cinématique type AM8/toolchanger :
-- `position_endstop: -30` signifie que le zéro mécanique (butée X-) est 30 mm à gauche du bord du plateau (`X=0`).
-- `position_min: -100` autorise la tête à aller dans la zone négative (ex. parking / changement d'outil `M6` hors plateau).
-- `position_max: 227` borne la course utile à droite.""",
-    ),
-    # 7. Klipper Python extra (advanced)
     (
         "klipper_extra",
         "Donne un squelette minimal de module Python klippy/extras/hello_friday.py pour enregistrer une commande G-code GCODE_HELLO.",
-        """Voici un squelette propre compatible Klipper (`~/klipper/klippy/extras/hello_friday.py`) :
-
-```python
+        """```python
 class HelloFriday:
     def __init__(self, config):
         self.printer = config.get_printer()
         self.gcode = self.printer.lookup_object("gcode")
-        self.gcode.register_command(
-            "GCODE_HELLO",
-            self.cmd_HELLO,
-            desc="Message de test Friday",
-        )
+        self.gcode.register_command("GCODE_HELLO", self.cmd_HELLO, desc="Test Friday")
 
     def cmd_HELLO(self, gcmd):
-        name = gcmd.get("NAME", "Friday")
-        gcmd.respond_info(f"Bonjour depuis {name} !")
-
+        gcmd.respond_info(f"Bonjour depuis {gcmd.get('NAME', 'Friday')} !")
 
 def load_config(config):
     return HelloFriday(config)
-```
-Ajoute `[hello_friday]` dans `printer.cfg` et redémarre Klipper (`RESTART`).""",
+```""",
     ),
 ]
 
-
-def expand_variants(rng: random.Random) -> tuple[list[dict], list[dict]]:
-    # Hold out 3 distinct families for eval so eval tests true generalization
-    eval_families = {"macro_park", "friday_fan_lock", "diag_klippy_log"}
-    prefixes_fr = [
-        "",
-        "Sur Friday, ",
-        "Question Klipper : ",
-        "Aide-moi : ",
-        "S'il te plaît, ",
-    ]
-
-    train_rows: list[dict] = []
-    eval_rows: list[dict] = []
-
-    for fam, prompt, reply in FAMILIES:
-        row_base = {
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": prompt},
-                {"role": "assistant", "content": reply},
-            ]
-        }
-        if fam in eval_families:
-            eval_rows.append(row_base)
-        else:
-            train_rows.append(row_base)
-            # Add light phrasing variants only to training families
-            for pref in prefixes_fr[1:]:
-                p2 = pref + prompt[0].lower() + prompt[1:] if prompt[0].isupper() else pref + prompt
-                train_rows.append({
-                    "messages": [
-                        {"role": "system", "content": SYSTEM_PROMPT},
-                        {"role": "user", "content": p2},
-                        {"role": "assistant", "content": reply},
-                    ]
-                })
-
-    rng.shuffle(train_rows)
-    return train_rows, eval_rows
+# Interactive multi-turn troubleshooting dialogues: (family, [(user, assistant), ...])
+MULTI_TURN_FAMILIES: list[tuple[str, list[tuple[str, str]]]] = [
+    (
+        "trouble_no_heat_thermistor",
+        [
+            (
+                "Ma buse ne chauffe plus du tout quand je lance un print, aide-moi à trouver pourquoi.",
+                "On va isoler le problème en 3 questions :\n1. Quelle température affiche la buse à froid sur KlipperScreen (ex. ~22°C ambiante, -15°C, ou 0°C) ?\n2. Quand tu mets `M104 S200`, la cible passe bien à 200°C mais la température ne bouge pas, ou Klipper coupe avec `Heater extruder not heating at expected rate` ?\n3. As-tu touché à la tête récemment ?",
+            ),
+            (
+                "Elle affiche -15°C à froid et dès que je chauffe ça shutdown.",
+                "Diagnostic clair : **circuit de thermistance ouvert** (fil cassé ou connecteur débranché). À -15°C / négatif, la résistance tend vers l'infini, donc Klipper coupe par sécurité (`ADC out of range` / `Heater not heating`).\n\n**Actions :**\n1. Machine éteinte, vérifie le connecteur de la thermistance sur la carte mère et la gaine près du bloc de chauffe.\n2. Mesure la thermistance au multimètre (~100 kΩ à 25°C pour une NTC 100K) : si infini, remplace la thermistance puis refais `pid_extruder TEMPERATURE=210`.",
+            ),
+        ],
+    ),
+    (
+        "trouble_no_heat_cartridge",
+        [
+            (
+                "L'extrudeur ne monte plus en température alors que la cible est à 210°C.",
+                "Pour trancher entre cartouche, câblage ou carte mère :\n1. La température lue au repos est-elle cohérente (~20-25°C) ?\n2. La LED de sortie chauffe sur la carte mère s'allume-t-elle quand tu commandes `M104 S200` ?\n3. Est-ce arrivé brutalement en plein mouvement X/Y ?",
+            ),
+            (
+                "Oui elle lit 23°C au repos, la LED sur la carte s'allume mais la buse reste froide.",
+                "La thermistance et le MOSFET fonctionnent (23°C cohérent + LED active), donc la coupure est **après la carte** : soit un fil de la cartouche chauffante cassé dans la chaîne/gaine (fréquent sur AM8), soit la cartouche HS.\n\n**Vérification :** machine hors tension, débranche la cartouche et mesure sa résistance (~12–15 Ω en 24V, ~3.5–4 Ω en 12V). Si circuit ouvert, remplace la cartouche puis lance `pid_extruder TEMPERATURE=210`.",
+            ),
+        ],
+    ),
+    (
+        "trouble_layer_shift",
+        [
+            (
+                "J'ai des décalages de couches (layer shift) sur X pendant mes impressions rapides.",
+                "Dis-moi deux choses pour cibler mécanique vs driver TMC2209 :\n1. Le décalage est-il brutal (plusieurs mm d'un coup) ou progressif ?\n2. Les moteurs/drivers sont-ils brûlants, et quelle accélération utilises-tu dans ton slicer ?",
+            ),
+            (
+                "Brutal de 8 mm sur X, et le moteur X est tiède sans plus.",
+                "Moteur tiède + saut brutal sur X pointe vers :\n1. **Vis pointeau (grub screw) de poulie X** légèrement desserrée sur le méplat de l'axe moteur.\n2. **Tension de courroie X** trop faible (saut de dent sur pic d'accélération).\n3. Courant `run_current` un peu juste si `max_accel` > 3000 mm/s² (vérifie `run_current` dans `[tmc2209 stepper_x]`).\n\nVérifie d'abord la poulie et la courroie, puis baisse `max_accel` de 20% pour confirmer.",
+            ),
+        ],
+    ),
+    (
+        "trouble_extruder_click",
+        [
+            (
+                "Mon extrudeur fait clac-clac et j'ai des manques de matière.",
+                "Le claquement indique que le moteur perd des pas face à une résistance trop forte. Aide-moi à préciser :\n1. Quel filament et quelle température buse utilises-tu ?\n2. Est-ce que ça claque dès la couche 1 ou seulement après 15–30 minutes d'impression ?",
+            ),
+            (
+                "PLA à 200°C, ça commence au bout de 20 minutes de print.",
+                "Un claquement qui apparaît après 15–20 min en PLA est typique d'un **heat creep** (remontée de chaleur dans le heatbreak) ou d'un bouchon partiel :\n1. Vérifie que le **ventilateur du radiateur (hotend fan)** tourne à 100% en continu (ne pas le confondre avec le ventilateur pièce `M106`).\n2. Réduis la rétraction si elle dépasse `1.5 mm` en direct drive (ou `5 mm` en bowden).\n3. Fais un cold pull (220°C -> 90°C) et monte le PLA à `205–210°C`.",
+            ),
+        ],
+    ),
+    (
+        "trouble_bltouch_diag",
+        [
+            (
+                "Mon BLTouch rate le palpage de temps en temps au milieu du bed mesh.",
+                "Un échec intermittent en milieu de plateau vient souvent du câblage en mouvement ou de la tige :\n1. La LED du BLTouch clignote-t-elle en rouge au moment de l'erreur ?\n2. Est-ce que la tige descend franchement quand tu lances `BLTOUCH_DEBUG COMMAND=pin_down` ?",
+            ),
+            (
+                "Oui elle clignote rouge et parfois la tige reste coincée en haut.",
+                "Tige qui coince + LED rouge = **frottement mécanique sur la tige** ou vis magnétique interne mal réglée :\n1. Nettoie la tige à l'IPA (zéro graisse).\n2. Vérifie qu'elle n'est pas tordue et ajuste légèrement la petite vis hexa au sommet du BLTouch (quart de tour).\n3. Confirme avec `BLTOUCH_DEBUG COMMAND=pin_down` + `QUERY_PROBE` (`open`) puis `pin_up`.",
+            ),
+        ],
+    ),
+    (
+        "trouble_sensorless_diag",
+        [
+            (
+                "Mon homing sensorless Y tape fort en butée au lieu de s'arrêter doucement.",
+                "Sur Friday (`tmc2209 stepper_y`, `homing_speed: 60`), deux paramètres jouent ensemble :\n1. Quelle valeur as-tu actuellement pour `driver_SGTHRS` dans `kinematics.cfg` ?\n2. Est-ce que ça tape à chaque `G28 Y` ou seulement quand Y est déjà très proche du bord ?",
+            ),
+            (
+                "driver_SGTHRS est à 45 et ça tape à chaque fois.",
+                "`45` est trop bas (pas assez sensible) :\n1. Augmente `driver_SGTHRS` vers `70–85` en testant sans démonter via :\n   `SET_TMC_FIELD STEPPER=stepper_y FIELD=SGTHRS VALUE=75`\n   puis `G28 Y` (garde la main près de l'arrêt d'urgence).\n2. Si ça déclenche trop tôt en plein milieu, baisse par pas de `5` jusqu'à trouver le milieu de la plage fiable, puis reporte la valeur dans `[tmc2209 stepper_y]`.",
+            ),
+        ],
+    ),
+]
 
 
 def main() -> None:
     root = Path(__file__).resolve().parent / "data"
     root.mkdir(parents=True, exist_ok=True)
     rng = random.Random(42)
-    train_rows, eval_rows = expand_variants(rng)
+
+    eval_single_fams = {"macro_park", "friday_fan_lock"}
+    eval_multi_fams = {"trouble_bltouch_diag"}
+
+    prefixes_fr = ["", "Sur Friday, ", "Question Klipper : ", "Aide-moi : "]
+    train_rows: list[dict] = []
+    eval_rows: list[dict] = []
+
+    for fam, prompt, reply in SINGLE_FAMILIES:
+        base = {"messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}, {"role": "assistant", "content": reply}]}
+        if fam in eval_single_fams:
+            eval_rows.append(base)
+        else:
+            train_rows.append(base)
+            for pref in prefixes_fr[1:]:
+                p2 = pref + (prompt[0].lower() + prompt[1:] if prompt[0].isupper() else prompt)
+                train_rows.append({"messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": p2}, {"role": "assistant", "content": reply}]})
+
+    for fam, turns in MULTI_TURN_FAMILIES:
+        msgs = [{"role": "system", "content": SYSTEM_PROMPT}]
+        for u, a in turns:
+            msgs.append({"role": "user", "content": u})
+            msgs.append({"role": "assistant", "content": a})
+        row = {"messages": msgs}
+        if fam in eval_multi_fams:
+            eval_rows.append(row)
+        else:
+            train_rows.append(row)
+            # Add phrasing variants on first user turn (repeat 3x so multi-turn is well represented)
+            for pref in prefixes_fr[1:]:
+                m2 = [dict(x) for x in msgs]
+                u0 = m2[1]["content"]
+                m2[1]["content"] = pref + (u0[0].lower() + u0[1:] if u0[0].isupper() else u0)
+                train_rows.append({"messages": m2})
+
+    rng.shuffle(train_rows)
     (root / "train.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in train_rows) + "\n", encoding="utf-8")
     (root / "eval.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in eval_rows) + "\n", encoding="utf-8")
     print(f"Generated 4B dataset: train={len(train_rows)} rows, eval={len(eval_rows)} rows in {root}")
