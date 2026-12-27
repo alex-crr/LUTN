@@ -16,7 +16,7 @@ from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, Trainer, TrainingArguments
 
 DEFAULT_MODEL = "Qwen/Qwen3-4B-Instruct-2507"
-MAX_SEQ_LEN = 1024
+MAX_SEQ_LEN = 768
 
 
 def load_jsonl(path: Path) -> list[dict]:
@@ -107,8 +107,8 @@ def main() -> None:
     model.config.use_cache = False
 
     lora_cfg = LoraConfig(
-        r=16,
-        lora_alpha=32,
+        r=8,
+        lora_alpha=16,
         lora_dropout=0.05,
         bias="none",
         task_type="CAUSAL_LM",
