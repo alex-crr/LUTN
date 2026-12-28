@@ -6,15 +6,19 @@ __pycache__/
 *.pyo
 .pytest_cache/
 
-# Heavy toolchains, model weights, and runtime state
+# Heavy toolchains, model weights, checkpoints, and runtime state
 finetune/.tools/
 finetune/outputs/
+finetune_4b/outputs/
 demo/models/
 demo/runtime/
+.demovid/
 *.gguf
 *.safetensors
 *.bin
 *.pt
+*.pth
+*.mp4
 
 # Logs & editor
 *.log

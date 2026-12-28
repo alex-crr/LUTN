@@ -6,34 +6,86 @@
   <title>LUTN Two-Tier Demo Studio — Friday</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-950 text-slate-100 antialiased min-h-screen">
-  <div class="max-w-[1440px] mx-auto p-4 space-y-4">
-    <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
-      <div>
-        <h1 class="text-xl font-semibold tracking-tight">LUTN — Two-Tier Klipper Demo Studio</h1>
-        <p class="text-xs text-slate-400">Pre-LLM E-Stop · Tier-1 Edge SLM on CB1 (v5.1 Short Actions · Qwen2.5-0.5B FR+EN Q5_0) · State-Aware Safety Guard · Tier-2 Laptop (Lutin 4B)</p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 text-xs">
-        <button id="btnDryRun" class="px-3 py-1.5 rounded-lg border font-medium"></button>
-        <button id="btnLaptop" class="px-3 py-1.5 rounded-lg border font-medium"></button>
-        <button id="btnReset" class="px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800">Reset Chat</button>
-      </div>
-    </header>
+<body class="bg-slate-950 text-slate-100 antialiased h-screen w-screen overflow-hidden flex flex-col p-3 gap-3">
+  <!-- Compact Non-Clipping Header -->
+  <header class="flex-shrink-0 flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
+    <div class="flex items-center gap-3 min-w-0">
+      <h1 class="text-xl font-bold tracking-tight whitespace-nowrap">LUTN — Friday</h1>
+      <span id="onlineBadge" class="text-xs px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap"></span>
+      <span class="hidden xl:inline text-xs text-slate-400 truncate">Pre-LLM E-Stop · Tier-1 Edge SLM (v5.1 Short Actions) · Safety Guard · Tier-2 Lutin 4B</span>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <button id="btnLayout" class="px-3 py-1.5 rounded-lg border border-sky-700 bg-sky-950 text-sky-200 hover:bg-sky-900 font-medium whitespace-nowrap">Layout: Video (2-Col)</button>
+      <label class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 font-medium whitespace-nowrap cursor-pointer select-none">
+        <input id="chkConfirm" type="checkbox" checked class="accent-amber-500 h-3.5 w-3.5" />
+        <span>Confirm before run</span>
+      </label>
+      <label class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 font-medium whitespace-nowrap cursor-pointer select-none">
+        <input id="chkAutoSend" type="checkbox" class="accent-sky-500 h-3.5 w-3.5" />
+        <span>Auto-send (. ! ?)</span>
+      </label>
+      <button id="btnDryRun" class="px-3 py-1.5 rounded-lg border font-medium whitespace-nowrap"></button>
+      <button id="btnLaptop" class="px-3 py-1.5 rounded-lg border font-medium whitespace-nowrap"></button>
+      <button id="btnEstopHot" class="px-3 py-1.5 rounded-lg border border-rose-700 bg-rose-950 text-rose-200 hover:bg-rose-900 font-semibold whitespace-nowrap">E-Stop [Esc / Space]</button>
+      <button id="btnReset" class="px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 whitespace-nowrap">Reset Chat</button>
+    </div>
+  </header>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <!-- Left: Telemetry & State Simulator -->
-      <aside class="lg:col-span-3 space-y-4">
-        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-          <div class="flex items-center justify-between">
-            <h2 class="text-sm font-semibold">Friday Telemetry</h2>
-            <span id="onlineBadge" class="text-xs px-2 py-0.5 rounded-full font-mono"></span>
+  <!-- Main Workspace -->
+  <div id="mainGrid" class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3">
+    <!-- Left Column: Live Camera / Queue / Controls (6 cols in Video Mode, 3+4 split in Studio Mode) -->
+    <section id="leftCol" class="lg:col-span-6 min-h-0 flex flex-col gap-3">
+      <!-- Video-Mode Sub-Tabs -->
+      <div id="videoTabs" class="flex-shrink-0 flex items-center gap-1.5 bg-slate-900 border border-slate-800 rounded-xl p-1.5 text-xs">
+        <button class="vtab flex-1 px-3 py-1.5 rounded-lg font-medium bg-sky-600 text-white" data-tab="cam">Live Printer</button>
+        <button id="tabQueueBtn" class="vtab flex-1 px-3 py-1.5 rounded-lg font-medium text-slate-300 hover:bg-slate-800" data-tab="queue">Tier-2 4B Queue (0)</button>
+        <button class="vtab flex-1 px-3 py-1.5 rounded-lg font-medium text-slate-300 hover:bg-slate-800" data-tab="controls">Controls</button>
+      </div>
+
+      <!-- Camera Card -->
+      <div id="camCard" class="flex-1 min-h-0 bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col gap-2">
+        <div class="flex-shrink-0 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="font-semibold text-sm">Friday Live View</span>
+            <span id="camStatus" class="px-2 py-0.5 rounded-full font-mono bg-emerald-950 text-emerald-300 border border-emerald-800">MJPEG</span>
           </div>
-          <div id="telemetryBox" class="text-xs space-y-1.5 font-mono text-slate-300"></div>
+          <div class="flex items-center gap-1.5">
+            <select id="camSource" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+              <option value="friday">Friday Cam (192.168.50.141)</option>
+              <option value="local">Local Webcam (USB / Phone)</option>
+            </select>
+            <select id="localCamSelect" class="hidden bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs max-w-[160px]"></select>
+          </div>
         </div>
 
-        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+        <div class="relative flex-1 min-h-0 bg-black rounded-lg overflow-hidden border border-slate-800 flex items-center justify-center">
+          <img id="mjpegFeed" src="http://192.168.50.141/webcam/?action=stream" alt="Friday live webcam" class="w-full h-full object-contain" />
+          <video id="localCam" autoplay playsinline muted class="hidden w-full h-full object-contain"></video>
+          <div id="camFallback" class="hidden text-center p-4 text-sm text-slate-400">
+            Webcam stream unavailable.<br />Switch to <strong>Local Webcam</strong> above or check Moonraker camera.
+          </div>
+
+          <!-- Translucent Live Telemetry HUD -->
+          <div class="absolute bottom-2.5 left-2.5 right-2.5 bg-slate-950/80 backdrop-blur-sm border border-slate-700/80 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs sm:text-sm font-mono">
+            <span id="hudNozzle" class="text-amber-300">Nozzle: --</span>
+            <span id="hudBed" class="text-sky-300">Bed: --</span>
+            <span id="hudFan" class="text-teal-300">Fan: --</span>
+            <span id="hudPos" class="text-slate-200">Pos: --</span>
+            <span id="hudHomed" class="text-slate-400">Homed: --</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls Card (tab in Video Mode, always visible in Studio Mode) -->
+      <div id="controlsCard" class="hidden flex-col gap-3 overflow-y-auto">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2">
+          <h2 class="text-sm font-semibold">Friday Telemetry</h2>
+          <div id="telemetryBox" class="text-xs space-y-1 font-mono text-slate-300"></div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2">
           <h2 class="text-sm font-semibold">Safety State Simulator</h2>
-          <p class="text-xs text-slate-400">Override printer state to test guardrails safely without starting a print.</p>
+          <p class="text-xs text-slate-400">Override printer state to test guardrails safely.</p>
           <select id="simSelect" class="w-full text-xs bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2">
             <option value="live">Live Moonraker (192.168.50.141)</option>
             <option value="sim_printing">Simulate: printing (benchy)</option>
@@ -42,7 +94,7 @@
           </select>
         </div>
 
-        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2">
           <div class="flex items-center justify-between">
             <h2 class="text-sm font-semibold">Tier-1 Inference Target</h2>
             <span id="cb1Tier1Badge" class="text-xs px-2 py-0.5 rounded-full font-mono"></span>
@@ -52,49 +104,53 @@
             <option value="local">Laptop Mirror (127.0.0.1:8091 · v5.1 Q5_0)</option>
           </select>
         </div>
-      </aside>
+      </div>
+    </section>
 
-      <!-- Center: Chat & Pipeline Trace -->
-      <main class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col h-[78vh]">
-        <div class="flex flex-wrap gap-1.5 pb-3 border-b border-slate-800 text-xs">
-          <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-text="Chauffe la buse à 205">1. Heat 205°C</button>
-          <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-text="Chauffe le lit">2a. Clarify Bed</button>
-          <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-text="60">2b. "60"</button>
-          <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-text="J'ai l'erreur FAN LOCK ON">3. FAN LOCK</button>
-          <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-sim="sim_paused" data-text="Fais un home">4. G28 Paused</button>
-          <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-sim="sim_z10_homed" data-text="Descends Z de -100 mm">5. Z-100 Guard</button>
-          <button class="preset px-2.5 py-1 rounded-md bg-rose-950 text-rose-200 border border-rose-800 hover:bg-rose-900" data-text="ARRÊT D'URGENCE !">6. E-Stop</button>
-          <button class="preset px-2.5 py-1 rounded-md bg-indigo-950 text-indigo-200 border border-indigo-800 hover:bg-indigo-900" data-text="Analyse mon klippy.log pour voir s'il y a des erreurs">7. Escalate Log</button>
+    <!-- Center/Right Column: Large-Type Chat & Pipeline Trace -->
+    <main id="chatCol" class="lg:col-span-6 min-h-0 bg-slate-900 border border-slate-800 rounded-xl p-3.5 flex flex-col">
+      <div class="flex-shrink-0 flex flex-wrap gap-1.5 pb-2.5 border-b border-slate-800 text-xs">
+        <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-sim="live" data-text="Mets le ventilo à 30%">Fan 30%</button>
+        <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-sim="live" data-text="home then move to zero zero 100">Home + Z100</button>
+        <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-sim="live" data-text="Chauffe la buse à 205">Heat 205°C</button>
+        <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-sim="live" data-text="Extrude 5 mm">Cold Extrude</button>
+        <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-sim="sim_paused" data-text="Fais un home">G28 Paused</button>
+        <button class="preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700" data-sim="sim_z10_homed" data-text="Descends Z de -100 mm">Z-100 Guard</button>
+        <button class="preset px-2.5 py-1 rounded-md bg-rose-950 text-rose-200 border border-rose-800 hover:bg-rose-900" data-text="ARRÊT D'URGENCE !">E-Stop</button>
+        <button class="preset px-2.5 py-1 rounded-md bg-indigo-950 text-indigo-200 border border-indigo-800 hover:bg-indigo-900" data-text="Analyse mon klippy.log pour voir s'il y a des erreurs">Escalate Log</button>
+      </div>
+
+      <div id="chatLog" class="flex-1 min-h-0 overflow-y-auto py-3 space-y-3 text-base"></div>
+
+      <form id="chatForm" class="flex-shrink-0 pt-2.5 border-t border-slate-800 flex gap-2">
+        <input id="chatInput" type="text" autofocus placeholder="Parle à Lutin... (Esc = E-Stop immédiat)" class="flex-1 text-base bg-slate-950 border border-slate-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-sky-500" />
+        <button type="submit" class="px-5 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-base font-medium whitespace-nowrap">Send</button>
+      </form>
+    </main>
+
+    <!-- Tier-2 Laptop Queue (tab in Video Mode, right col in Studio Mode) -->
+    <aside id="queueCol" class="hidden min-h-0 bg-slate-900 border border-slate-800 rounded-xl p-3 flex-col">
+      <div class="flex-shrink-0 flex items-center justify-between pb-2.5 border-b border-slate-800">
+        <div>
+          <h2 class="text-sm font-semibold">Tier-2 Laptop Queue</h2>
+          <p class="text-xs text-slate-400">Lutin 4B (Qwen3-4B QLoRA) + Moonraker snapshots</p>
         </div>
-
-        <div id="chatLog" class="flex-1 overflow-y-auto py-3 space-y-3 text-sm"></div>
-
-        <form id="chatForm" class="pt-3 border-t border-slate-800 flex gap-2">
-          <input id="chatInput" type="text" placeholder="Parle à Lutin en français (ou Franglais)..." class="flex-1 text-sm bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 focus:outline-none focus:border-sky-500" />
-          <button type="submit" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-medium">Send</button>
-        </form>
-      </main>
-
-      <!-- Right: Tier-2 Laptop Escalation Queue -->
-      <aside class="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col h-[78vh]">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div>
-            <h2 class="text-sm font-semibold">Tier-2 Laptop Queue</h2>
-            <p class="text-xs text-slate-400">Lutin 4B (Qwen3-4B QLoRA) + Moonraker snapshots</p>
-          </div>
-          <div class="flex gap-1.5 text-xs">
-            <button id="btnRunQueue" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-medium">Run Queued</button>
-            <button id="btnClearQueue" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700">Clear</button>
-          </div>
+        <div class="flex gap-1.5 text-xs">
+          <button id="btnRunQueue" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-medium">Run Queued</button>
+          <button id="btnClearQueue" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700">Clear</button>
         </div>
-        <div id="queueList" class="flex-1 overflow-y-auto py-3 space-y-3 text-xs"></div>
-      </aside>
-    </div>
+      </div>
+      <div id="queueList" class="flex-1 min-h-0 overflow-y-auto py-3 space-y-3 text-sm"></div>
+    </aside>
   </div>
 
   <script>
     let stateCache = null;
     let inFlight = false;
+    let autoSendTimer = null;
+    let layoutMode = "video"; // "video" (2-col) or "studio" (3-col)
+    let activeVideoTab = "cam"; // "cam" | "queue" | "controls"
+    let localStream = null;
 
     async function api(path, method = "GET", body = null) {
       const opts = { method, headers: { "Content-Type": "application/json" } };
@@ -107,6 +163,109 @@
       return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
     }
 
+    function applyLayout() {
+      const leftCol = document.getElementById("leftCol");
+      const chatCol = document.getElementById("chatCol");
+      const queueCol = document.getElementById("queueCol");
+      const videoTabs = document.getElementById("videoTabs");
+      const camCard = document.getElementById("camCard");
+      const controlsCard = document.getElementById("controlsCard");
+      const btnLayout = document.getElementById("btnLayout");
+
+      if (layoutMode === "video") {
+        btnLayout.textContent = "Layout: Video (2-Col)";
+        leftCol.className = "lg:col-span-6 min-h-0 flex flex-col gap-3";
+        chatCol.className = "lg:col-span-6 min-h-0 bg-slate-900 border border-slate-800 rounded-xl p-3.5 flex flex-col";
+        videoTabs.classList.remove("hidden");
+
+        // Move queueCol inside leftCol if not already there
+        if (queueCol.parentElement !== leftCol) leftCol.appendChild(queueCol);
+
+        camCard.classList.toggle("hidden", activeVideoTab !== "cam");
+        camCard.classList.toggle("flex", activeVideoTab === "cam");
+
+        queueCol.className = activeVideoTab === "queue"
+          ? "flex-1 min-h-0 bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col"
+          : "hidden";
+
+        controlsCard.className = activeVideoTab === "controls"
+          ? "flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto"
+          : "hidden";
+
+        document.querySelectorAll(".vtab").forEach(b => {
+          const on = b.dataset.tab === activeVideoTab;
+          b.className = `vtab flex-1 px-3 py-1.5 rounded-lg font-medium ${on ? "bg-sky-600 text-white" : "text-slate-300 hover:bg-slate-800"}`;
+        });
+      } else {
+        btnLayout.textContent = "Layout: Studio (3-Col)";
+        const mainGrid = document.getElementById("mainGrid");
+        if (queueCol.parentElement !== mainGrid) mainGrid.appendChild(queueCol);
+
+        leftCol.className = "lg:col-span-3 min-h-0 flex flex-col gap-3 overflow-y-auto";
+        chatCol.className = "lg:col-span-5 min-h-0 bg-slate-900 border border-slate-800 rounded-xl p-3.5 flex flex-col";
+        queueCol.className = "lg:col-span-4 min-h-0 bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col";
+        videoTabs.classList.add("hidden");
+        camCard.className = "h-56 flex-shrink-0 bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col gap-2";
+        controlsCard.className = "flex flex-col gap-3";
+      }
+    }
+
+    async function setCameraSource(mode, deviceId = null) {
+      const img = document.getElementById("mjpegFeed");
+      const vid = document.getElementById("localCam");
+      const fb = document.getElementById("camFallback");
+      const status = document.getElementById("camStatus");
+      const localSel = document.getElementById("localCamSelect");
+
+      if (localStream) {
+        localStream.getTracks().forEach(t => t.stop());
+        localStream = null;
+      }
+
+      if (mode === "friday") {
+        vid.classList.add("hidden");
+        localSel.classList.add("hidden");
+        fb.classList.add("hidden");
+        img.classList.remove("hidden");
+        img.src = "http://192.168.50.141/webcam/?action=stream";
+        status.textContent = "MJPEG";
+        status.className = "px-2 py-0.5 rounded-full font-mono bg-emerald-950 text-emerald-300 border border-emerald-800";
+      } else {
+        img.classList.add("hidden");
+        fb.classList.add("hidden");
+        vid.classList.remove("hidden");
+        try {
+          const constraints = deviceId ? { video: { deviceId: { exact: deviceId } } } : { video: true };
+          localStream = await navigator.mediaDevices.getUserMedia(constraints);
+          vid.srcObject = localStream;
+          status.textContent = "Webcam";
+          status.className = "px-2 py-0.5 rounded-full font-mono bg-sky-950 text-sky-300 border border-sky-800";
+
+          const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+          if (devs.length > 1) {
+            localSel.innerHTML = devs.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || `Camera ${i+1}`)}</option>`).join("");
+            if (deviceId) localSel.value = deviceId;
+            localSel.classList.remove("hidden");
+          }
+        } catch (_err) {
+          vid.classList.add("hidden");
+          fb.classList.remove("hidden");
+          status.textContent = "Cam Error";
+          status.className = "px-2 py-0.5 rounded-full font-mono bg-rose-950 text-rose-300 border border-rose-800";
+        }
+      }
+    }
+
+    document.getElementById("mjpegFeed").addEventListener("error", () => {
+      if (document.getElementById("camSource").value === "friday") {
+        document.getElementById("mjpegFeed").classList.add("hidden");
+        document.getElementById("camFallback").classList.remove("hidden");
+        const st = document.getElementById("camStatus");
+        st.textContent = "Offline";
+        st.className = "px-2 py-0.5 rounded-full font-mono bg-rose-950 text-rose-300 border border-rose-800";
+      }
+    });
+
     async function refreshState() {
       stateCache = await api("/api/state");
       const p = stateCache.printer;
@@ -114,9 +273,15 @@
 
       const ob = document.getElementById("onlineBadge");
       ob.textContent = p.online ? `online (${p.state})` : "offline";
-      ob.className = `text-xs px-2 py-0.5 rounded-full font-mono ${p.online ? "bg-emerald-950 text-emerald-300 border border-emerald-800" : "bg-rose-950 text-rose-300 border border-rose-800"}`;
+      ob.className = `text-xs px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap ${p.online ? "bg-emerald-950 text-emerald-300 border border-emerald-800" : "bg-rose-950 text-rose-300 border border-rose-800"}`;
 
       const pos = p.position || [0,0,0];
+      document.getElementById("hudNozzle").textContent = `Nozzle: ${p.nozzle_temp}/${p.nozzle_target}°C`;
+      document.getElementById("hudBed").textContent = `Bed: ${p.bed_temp}/${p.bed_target}°C`;
+      document.getElementById("hudFan").textContent = `Fan: ${p.fan_speed ?? 0}%`;
+      document.getElementById("hudPos").textContent = `X${Number(pos[0]).toFixed(1)} Y${Number(pos[1]).toFixed(1)} Z${Number(pos[2]).toFixed(1)}`;
+      document.getElementById("hudHomed").textContent = `Homed: ${p.homed_axes || "none"}`;
+
       document.getElementById("telemetryBox").innerHTML = `
         <div>Nozzle : ${p.nozzle_temp}°C / ${p.nozzle_target}°C</div>
         <div>Bed    : ${p.bed_temp}°C / ${p.bed_target}°C</div>
@@ -128,15 +293,16 @@
       const bd = document.getElementById("btnDryRun");
       bd.textContent = s.dry_run ? "Mode: Dry-Run (Safe)" : "Mode: LIVE Moonraker";
       bd.className = s.dry_run
-        ? "px-3 py-1.5 rounded-lg border border-emerald-800 bg-emerald-950 text-emerald-200 font-medium"
-        : "px-3 py-1.5 rounded-lg border border-amber-700 bg-amber-950 text-amber-200 font-medium";
+        ? "px-3 py-1.5 rounded-lg border border-emerald-800 bg-emerald-950 text-emerald-200 font-medium whitespace-nowrap"
+        : "px-3 py-1.5 rounded-lg border border-amber-700 bg-amber-950 text-amber-200 font-medium whitespace-nowrap";
 
       const bl = document.getElementById("btnLaptop");
-      bl.textContent = s.laptop_online ? "Laptop Tier-2: Online" : "Laptop Tier-2: Offline (Queue)";
+      bl.textContent = s.laptop_online ? "Laptop Tier-2: Online" : "Laptop Tier-2: Offline";
       bl.className = s.laptop_online
-        ? "px-3 py-1.5 rounded-lg border border-indigo-700 bg-indigo-950 text-indigo-200 font-medium"
-        : "px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 font-medium";
+        ? "px-3 py-1.5 rounded-lg border border-indigo-700 bg-indigo-950 text-indigo-200 font-medium whitespace-nowrap"
+        : "px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 font-medium whitespace-nowrap";
 
+      document.getElementById("chkConfirm").checked = s.require_confirm !== false;
       document.getElementById("simSelect").value = s.sim_mode;
       document.getElementById("backendSelect").value = s.tier1_backend;
 
@@ -144,36 +310,38 @@
       c1.textContent = stateCache.cb1_tier1_online ? "CB1 LLM: online" : "CB1 LLM: offline";
       c1.className = `text-xs px-2 py-0.5 rounded-full font-mono ${stateCache.cb1_tier1_online ? "bg-emerald-950 text-emerald-300 border border-emerald-800" : "bg-rose-950 text-rose-300 border border-rose-800"}`;
 
-      renderQueue(stateCache.queue || []);
+      const q = stateCache.queue || [];
+      document.getElementById("tabQueueBtn").textContent = `Tier-2 4B Queue (${q.length})`;
+      renderQueue(q);
     }
 
     function renderQueue(q) {
       const box = document.getElementById("queueList");
       if (!q.length) {
-        box.innerHTML = `<div class="text-slate-500 italic">No escalated jobs yet. Try preset #7!</div>`;
+        box.innerHTML = `<div class="text-slate-500 italic">No escalated jobs yet. Try "Escalate Log"!</div>`;
         return;
       }
       box.innerHTML = q.slice().reverse().map(j => {
         const msgs = j.messages && j.messages.length ? j.messages : [{ role: "user", content: j.user_text }, ...(j.tier2_reply ? [{ role: "assistant", content: j.tier2_reply }] : [])];
         const threadHtml = msgs.slice(1).map(m => `
-          <div class="p-2 rounded ${m.role === "assistant" ? "bg-slate-900 border border-slate-800 text-slate-200" : "bg-sky-950/60 border border-sky-900 text-sky-200"} whitespace-pre-wrap">
-            <span class="font-semibold text-[10px] uppercase tracking-wider text-slate-400">${m.role === "assistant" ? "Lutin 4B" : "Vous"}</span><br/>${esc(m.content)}
+          <div class="p-2.5 rounded ${m.role === "assistant" ? "bg-slate-900 border border-slate-800 text-slate-200" : "bg-sky-950/60 border border-sky-900 text-sky-200"} whitespace-pre-wrap">
+            <span class="font-semibold text-xs uppercase tracking-wider text-slate-400">${m.role === "assistant" ? "Lutin 4B" : "Vous"}</span><br/>${esc(m.content)}
           </div>
         `).join("");
         return `
         <div class="bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between text-xs">
             <span class="font-mono text-slate-400">#${esc(j.id)} · ${esc(j.created_at)}</span>
             <span class="px-2 py-0.5 rounded-full font-mono ${j.status === "done" ? "bg-emerald-950 text-emerald-300" : "bg-amber-950 text-amber-300"}">${esc(j.status)}</span>
           </div>
           <div class="font-medium text-slate-200">${esc(j.user_text)}</div>
-          <div class="text-slate-400">Contexts: ${esc((j.contexts || []).join(", "))}</div>
+          <div class="text-xs text-slate-400">Contexts: ${esc((j.contexts || []).join(", "))}</div>
           ${threadHtml}
-          ${j.tier2_ms ? `<div class="text-slate-500 font-mono">Tier-2 time: ${j.tier2_ms} ms</div>` : ""}
+          ${j.tier2_ms ? `<div class="text-xs text-slate-500 font-mono">Tier-2 time: ${j.tier2_ms} ms</div>` : ""}
           ${j.status === "done" ? `
             <form class="tier2-reply-form flex gap-1.5 pt-1" data-id="${esc(j.id)}">
-              <input type="text" placeholder="Répondre à Lutin 4B..." class="flex-1 text-xs bg-slate-900 border border-slate-700 rounded px-2 py-1 focus:outline-none focus:border-indigo-500" />
-              <button type="submit" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-medium">Reply</button>
+              <input type="text" placeholder="Répondre à Lutin 4B..." class="flex-1 text-sm bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 focus:outline-none focus:border-indigo-500" />
+              <button type="submit" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-medium">Reply</button>
             </form>
           ` : ""}
         </div>
@@ -181,7 +349,47 @@
       }).join("");
     }
 
-    function appendChat(userText, res) {
+    function appendPendingChat(userText) {
+      const log = document.getElementById("chatLog");
+      const card = document.createElement("div");
+      card.className = "space-y-2";
+      const targetLabel = stateCache?.settings?.tier1_backend === "cb1" ? "CB1 Edge" : "Laptop";
+      card.innerHTML = `
+        <div class="flex justify-end"><div class="bg-sky-900/50 border border-sky-800 rounded-xl px-3.5 py-2 max-w-[88%]">${esc(userText)}</div></div>
+        <div class="answer-box bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2">
+          <div class="flex items-center gap-2 text-xs text-sky-300 font-mono">
+            <span class="inline-block h-2 w-2 rounded-full bg-sky-400 animate-ping"></span>
+            <span>Lutin réfléchit (${targetLabel})...</span>
+          </div>
+        </div>
+      `;
+      log.appendChild(card);
+      log.scrollTop = log.scrollHeight;
+      return card;
+    }
+
+    function pollExecJob(execId, pillEl) {
+      const iv = setInterval(async () => {
+        try {
+          const st = await api(`/api/exec/${execId}`);
+          if (st.status === "done") {
+            clearInterval(iv);
+            pillEl.className = "inline-block text-xs px-2.5 py-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono";
+            pillEl.textContent = "Done on Friday (Moonraker)";
+            refreshState();
+          } else if (st.status === "error") {
+            clearInterval(iv);
+            pillEl.className = "inline-block text-xs px-2.5 py-1 rounded bg-rose-950 text-rose-300 border border-rose-800 font-mono";
+            pillEl.textContent = `Klipper error: ${st.error || "failed"}`;
+            refreshState();
+          }
+        } catch (_e) {
+          clearInterval(iv);
+        }
+      }, 500);
+    }
+
+    function renderAnswerCard(card, res) {
       const log = document.getElementById("chatLog");
       const badgeColors = {
         gcode: "bg-sky-950 text-sky-300 border-sky-800",
@@ -195,32 +403,48 @@
       const cls = badgeColors[res.intent] || "bg-slate-800 text-slate-300 border-slate-700";
       const slm = res.trace?.slm;
       const g = res.trace?.guard;
-      const card = document.createElement("div");
-      card.className = "space-y-2";
-      card.innerHTML = `
-        <div class="flex justify-end"><div class="bg-sky-900/50 border border-sky-800 rounded-xl px-3 py-2 max-w-[85%]">${esc(userText)}</div></div>
-        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
-          <div class="flex items-center justify-between gap-2 text-xs">
-            <span class="px-2 py-0.5 rounded-full border font-mono ${cls}">${esc(res.intent)}</span>
-            <span class="font-mono text-slate-500">${slm ? `${slm.backend === "cb1" ? "CB1 Edge" : "Laptop"} · ${slm.latency_ms} ms · cached ${slm.tokens_cached} tok` : `${res.trace?.total_ms} ms (bypass LLM)`}</span>
-          </div>
-          <div class="text-slate-100 whitespace-pre-wrap">${esc(res.reply)}</div>
-          ${slm?.raw_json ? `<div class="text-[11px] font-mono text-slate-500">Action: ${esc(JSON.stringify(slm.raw_json))}</div>` : ""}
-          ${res.gcode ? `<pre class="text-xs font-mono bg-slate-900 border border-slate-800 rounded p-2 text-sky-300 overflow-x-auto">${esc(res.gcode)}</pre>` : ""}
-          ${(res.intent === "gcode" || res.intent === "emergency_stop") ? (
-            res.requires_confirm
-              ? `<button class="confirm-btn px-3 py-1 rounded bg-amber-600 hover:bg-amber-500 text-xs font-medium" data-gcode="${esc(res.gcode)}">Confirm &amp; Send to Friday</button>`
-              : res.trace?.exec?.error
-                ? `<span class="inline-block text-xs px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 font-mono">Klipper error: ${esc(res.trace.exec.error)}</span>`
-                : res.executed
-                  ? `<span class="inline-block text-xs px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono">Sent to Friday (Moonraker)</span>`
-                  : `<span class="inline-block text-xs px-2 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-800/70 font-mono">Dry-Run (not sent to Friday)</span>`
-          ) : ""}
-          ${g ? `<div class="text-xs font-mono text-slate-400">Guard: ${esc(g.verdict)} — ${esc(g.reason)}</div>` : ""}
+      const box = card.querySelector(".answer-box");
+      let execBadge = "";
+      if (res.intent === "gcode" || res.intent === "emergency_stop") {
+        if (res.requires_confirm) {
+          execBadge = `<button class="confirm-btn px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-sm font-medium" data-gcode="${esc(res.gcode)}">Confirm &amp; Send to Friday</button>`;
+        } else if (res.exec_status === "running" && res.exec_id) {
+          execBadge = `<span id="exec-${esc(res.exec_id)}" class="inline-block text-xs px-2.5 py-1 rounded bg-sky-950 text-sky-300 border border-sky-800 font-mono animate-pulse">Running on Friday...</span>`;
+        } else if (res.trace?.exec?.error) {
+          execBadge = `<span class="inline-block text-xs px-2.5 py-1 rounded bg-rose-950 text-rose-300 border border-rose-800 font-mono">Klipper error: ${esc(res.trace.exec.error)}</span>`;
+        } else if (res.executed) {
+          execBadge = `<span class="inline-block text-xs px-2.5 py-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono">Sent to Friday (Moonraker)</span>`;
+        } else {
+          execBadge = `<span class="inline-block text-xs px-2.5 py-1 rounded bg-amber-950/60 text-amber-300 border border-amber-800/70 font-mono">Dry-Run (not sent to Friday)</span>`;
+        }
+      }
+      box.innerHTML = `
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <span class="px-2.5 py-0.5 rounded-full border font-mono ${cls}">${esc(res.intent)}</span>
+          <span class="font-mono text-slate-400">${slm ? `${slm.backend === "cb1" ? "CB1 Edge" : "Laptop"} · ${slm.latency_ms} ms · cached ${slm.tokens_cached} tok` : `${res.trace?.total_ms} ms (bypass LLM)`}</span>
         </div>
+        <div class="text-slate-100 whitespace-pre-wrap leading-snug">${esc(res.reply)}</div>
+        ${slm?.raw_json ? `<div class="text-xs font-mono text-slate-400">Action: ${esc(JSON.stringify(slm.raw_json))}</div>` : ""}
+        ${res.gcode ? `<pre class="text-sm font-mono bg-slate-900 border border-slate-800 rounded p-2.5 text-sky-300 overflow-x-auto">${esc(res.gcode)}</pre>` : ""}
+        ${execBadge}
+        ${g ? `<div class="text-xs font-mono text-slate-400">Guard: ${esc(g.verdict)} — ${esc(g.reason)}</div>` : ""}
       `;
-      log.appendChild(card);
       log.scrollTop = log.scrollHeight;
+      if (res.exec_status === "running" && res.exec_id) {
+        const pill = document.getElementById(`exec-${res.exec_id}`);
+        if (pill) pollExecJob(res.exec_id, pill);
+      }
+    }
+
+    async function triggerEmergencyStop() {
+      const card = appendPendingChat("ARRÊT D'URGENCE ! [Esc/Space]");
+      try {
+        const res = await api("/api/chat", "POST", { text: "ARRÊT D'URGENCE !" });
+        renderAnswerCard(card, res);
+        await refreshState();
+      } catch (_e) {
+        card.querySelector(".answer-box").innerHTML = `<div class="text-xs text-rose-300 font-mono">E-Stop request failed</div>`;
+      }
     }
 
     async function sendText(text) {
@@ -230,11 +454,14 @@
       const btn = document.querySelector("#chatForm button[type=submit]");
       inp.disabled = true;
       btn.disabled = true;
-      btn.textContent = stateCache?.settings?.tier1_backend === "cb1" ? "CB1 thinking..." : "Thinking...";
+      btn.textContent = stateCache?.settings?.tier1_backend === "cb1" ? "CB1..." : "Thinking...";
+      const card = appendPendingChat(text);
       try {
         const res = await api("/api/chat", "POST", { text });
-        appendChat(text, res);
+        renderAnswerCard(card, res);
         await refreshState();
+      } catch (_e) {
+        card.querySelector(".answer-box").innerHTML = `<div class="text-xs text-rose-300 font-mono">Request error</div>`;
       } finally {
         inFlight = false;
         inp.disabled = false;
@@ -246,10 +473,27 @@
 
     document.getElementById("chatForm").addEventListener("submit", async e => {
       e.preventDefault();
+      clearTimeout(autoSendTimer);
       const inp = document.getElementById("chatInput");
       const text = inp.value;
       inp.value = "";
       await sendText(text);
+    });
+
+    document.getElementById("chatInput").addEventListener("input", () => {
+      clearTimeout(autoSendTimer);
+      if (!document.getElementById("chkAutoSend").checked || inFlight) return;
+      const inp = document.getElementById("chatInput");
+      const val = inp.value.trim();
+      if (val.length >= 3 && /[.!?]$/.test(val)) {
+        autoSendTimer = setTimeout(() => {
+          const v = inp.value.trim();
+          if (v && !inFlight && document.getElementById("chkAutoSend").checked) {
+            inp.value = "";
+            sendText(v);
+          }
+        }, 500);
+      }
     });
 
     document.querySelectorAll(".preset").forEach(btn => {
@@ -268,9 +512,24 @@
       b.textContent = "Sending to Friday...";
       try {
         const res = await api("/api/confirm", "POST", { gcode: b.dataset.gcode });
-        if (res.exec?.error) {
+        if (res.exec?.status === "running" && res.exec?.exec_id) {
+          b.textContent = "Running on Friday...";
+          const iv = setInterval(async () => {
+            const st = await api(`/api/exec/${res.exec.exec_id}`);
+            if (st.status === "done") {
+              clearInterval(iv);
+              b.textContent = "Done on Friday!";
+              refreshState();
+            } else if (st.status === "error") {
+              clearInterval(iv);
+              b.textContent = "Klipper Error";
+              b.insertAdjacentHTML("afterend", `<div class="mt-1 text-xs px-2.5 py-1 rounded bg-rose-950 text-rose-300 border border-rose-800 font-mono">Klipper error: ${esc(st.error || "failed")}</div>`);
+              refreshState();
+            }
+          }, 500);
+        } else if (res.exec?.error) {
           b.textContent = "Klipper Error";
-          b.insertAdjacentHTML("afterend", `<div class="mt-1 text-xs px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 font-mono">Klipper error: ${esc(res.exec.error)}</div>`);
+          b.insertAdjacentHTML("afterend", `<div class="mt-1 text-xs px-2.5 py-1 rounded bg-rose-950 text-rose-300 border border-rose-800 font-mono">Klipper error: ${esc(res.exec.error)}</div>`);
         } else {
           b.textContent = res.exec?.executed ? "Sent to Friday!" : "Dry-Run Confirmed";
         }
@@ -279,6 +538,42 @@
       }
     });
 
+    document.getElementById("btnLayout").addEventListener("click", () => {
+      layoutMode = layoutMode === "video" ? "studio" : "video";
+      applyLayout();
+    });
+    document.querySelectorAll(".vtab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeVideoTab = btn.dataset.tab;
+        applyLayout();
+      });
+    });
+    document.getElementById("camSource").addEventListener("change", e => setCameraSource(e.target.value));
+    document.getElementById("localCamSelect").addEventListener("change", e => setCameraSource("local", e.target.value));
+
+    document.getElementById("chkConfirm").addEventListener("change", async e => {
+      await api("/api/settings", "POST", { require_confirm: e.target.checked });
+      await refreshState();
+    });
+    document.getElementById("chkAutoSend").addEventListener("change", e => {
+      if (e.target.checked) document.getElementById("chatInput").focus();
+    });
+    document.getElementById("btnEstopHot").addEventListener("click", triggerEmergencyStop);
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !e.repeat) {
+        e.preventDefault();
+        triggerEmergencyStop();
+        return;
+      }
+      if ((e.code === "Space" || e.key === " ") && !e.repeat) {
+        const el = document.activeElement;
+        const tag = (el?.tagName || "").toUpperCase();
+        if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT" && !el?.isContentEditable) {
+          e.preventDefault();
+          triggerEmergencyStop();
+        }
+      }
+    });
     document.getElementById("btnDryRun").addEventListener("click", async () => {
       await api("/api/settings", "POST", { dry_run: !stateCache.settings.dry_run });
       await refreshState();
@@ -331,8 +626,10 @@
       }
     });
 
+    applyLayout();
     refreshState();
-    setInterval(refreshState, 4000);
+    setInterval(refreshState, 2500);
+    document.getElementById("chatInput").focus();
   </script>
 </body>
 </html>

@@ -1,3 +1,5 @@
 {"user":"salut lutin. home friday and move it to 0 0 100","observed_v4":"G28","observed_v5":{"a":"home","ax":"xy"},"expected_action":{"a":"seq","steps":[{"a":"home"},{"a":"move_xyz","x":0,"y":0,"z":100}]},"expected_gcode":"G28\nG90\nG0 X0 Y0 F6000\nG0 Z100 F600","gap_category":"compound_action_and_move_xyz"}
 {"user":"move to 0 0 100","observed_v4":"G90\nG0 X100 Y0 F6000","observed_v5":{"a":"move_xy","x":0,"y":100},"expected_action":{"a":"move_xyz","x":0,"y":0,"z":100},"expected_gcode":"G90\nG0 X0 Y0 F6000\nG0 Z100 F600","gap_category":"missing_move_xyz"}
 {"user":"pourquoi la buse ne chauffe pas?","observed_v4":"Noté, aucune commande envoyée.","observed_v5":{"a":"faq","id":"faq_nozzle_too_low"},"expected_action":{"a":"faq","id":"faq_thermistor"},"expected_gcode":null,"gap_category":"faq_routing"}
+
+{"user":"what are my axis length","observed_v4":null,"observed_v5":{"a":"faq","id":"faq_thermistor"},"expected_action":{"a":"live_status"},"expected_gcode":null,"gap_category":"axis_limits_query_misrouted_to_faq","note":"Should read live axis_minimum/axis_maximum from Moonraker (or escalate printer_cfg/status), not faq_thermistor."}

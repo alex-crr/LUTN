@@ -26,12 +26,20 @@ from action_schema import V5_SYSTEM_PROMPT, render_action  # noqa: E402
 from moonraker_client import MoonrakerClient  # noqa: E402
 from safety_guard import check_emergency_stop, validate_execution  # noqa: E402
 
-LLAMA_SERVER_BIN = FINETUNE_DIR / ".tools" / "llama.cpp" / "build" / "bin" / "llama-server"
+LLAMA_SERVER_BIN = (
+    FINETUNE_DIR / ".tools" / "llama-win" / "llama-server.exe"
+    if sys.platform == "win32"
+    else FINETUNE_DIR / ".tools" / "llama.cpp" / "build" / "bin" / "llama-server"
+)
 TIER1_MODEL = FINETUNE_DIR / "outputs" / "v51_qwen25_05b_fren" / "lutn-v51-fren-q5_0.gguf"
 TIER2_MODEL_4B = LUTN_DIR / "demo" / "models" / "lutn-4b-q4_k_m.gguf"
 TIER2_MODEL = TIER2_MODEL_4B if TIER2_MODEL_4B.exists() else (DEMO_DIR / "models" / "qwen2.5-coder-3b-instruct-q4_k_m.gguf")
 GRAMMAR_FILE = FINETUNE_DIR / "lutn_v5.gbnf"
-QUEUE_FILE = DEMO_DIR / "runtime" / "escalation_queue.jsonl"
+QUEUE_FILE = (
+    (Path.home() / ".lutn" / "escalation_queue.jsonl")
+    if sys.platform == "win32"
+    else (DEMO_DIR / "runtime" / "escalation_queue.jsonl")
+)
 STATIC_DIR = DEMO_DIR / "static"
 
 SYSTEM_PROMPT = V5_SYSTEM_PROMPT
@@ -50,12 +58,14 @@ class DemoState:
         self.moonraker = MoonrakerClient("http://192.168.50.141:7125")
         self.grammar_text = GRAMMAR_FILE.read_text(encoding="utf-8") if GRAMMAR_FILE.exists() else ""
         self.dry_run: bool = True
+        self.require_confirm: bool = True
         self.laptop_online: bool = False  # Toggle in UI to demo offline queue vs live Tier-2!
         self.sim_mode: str = "live"
-        self.tier1_backend: str = "cb1"  # "cb1" (192.168.50.141:8090) or "local" (127.0.0.1:8091)
+        self.tier1_backend: str = "cb1" if self.check_cb1_health() else "local"  # "cb1" (192.168.50.141:8090) or "local" (127.0.0.1:8091)
         self.history: list[dict[str, str]] = []  # 2-turn sliding window
         self.tier1_proc: subprocess.Popen | None = None
         self.tier2_proc: subprocess.Popen | None = None
+        self.exec_jobs: dict[str, dict[str, Any]] = {}
         QUEUE_FILE.parent.mkdir(parents=True, exist_ok=True)
 
     def start_servers(self) -> None:
@@ -97,6 +107,28 @@ class DemoState:
             except Exception:
                 time.sleep(0.25)
         return False
+
+    def dispatch_gcode_async(self, gcode: str) -> dict[str, Any]:
+        """Run Moonraker G-code in background thread so LLM decision card renders immediately."""
+        if self.dry_run:
+            return {"executed": False, "dry_run": True, "status": "dry_run", "gcode": gcode, "detail": "Dry-run: non envoyé à Klipper."}
+        exec_id = uuid.uuid4().hex[:8]
+        with self.lock:
+            self.exec_jobs[exec_id] = {"id": exec_id, "status": "running", "gcode": gcode, "executed": False, "error": None}
+
+        def _worker() -> None:
+            res = self.moonraker.send_gcode(gcode, dry_run=False)
+            with self.lock:
+                self.exec_jobs[exec_id] = {
+                    "id": exec_id,
+                    "status": "error" if res.get("error") else "done",
+                    "gcode": gcode,
+                    "executed": bool(res.get("executed", False)),
+                    "error": res.get("error"),
+                }
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return {"exec_id": exec_id, "status": "running", "executed": False, "dry_run": False, "gcode": gcode}
 
     def check_cb1_health(self) -> bool:
         try:
@@ -266,13 +298,13 @@ class DemoState:
             if not guard.allowed:
                 return {"reply": f"Bloqué par sécurité : {guard.reason}", "intent": "blocked", "gcode": gcode, "executed": False, "requires_confirm": False, "trace": trace}
 
-            # Allowed: require confirmation in live mode unless dry_run
-            if guard.requires_confirm and not self.dry_run:
+            # Allowed: require confirmation in live mode when require_confirm is enabled
+            if self.require_confirm and guard.requires_confirm and not self.dry_run:
                 return {"reply": f"{reply} (Confirmation requise avant envoi)", "intent": "gcode", "gcode": gcode, "executed": False, "dry_run": self.dry_run, "requires_confirm": True, "trace": trace}
 
-            exec_res = self.moonraker.send_gcode(gcode, dry_run=self.dry_run)
+            exec_res = self.dispatch_gcode_async(gcode)
             trace["exec"] = exec_res
-            return {"reply": reply, "intent": "gcode", "gcode": gcode, "executed": exec_res.get("executed", False), "dry_run": self.dry_run, "requires_confirm": False, "trace": trace}
+            return {"reply": reply, "intent": "gcode", "gcode": gcode, "executed": exec_res.get("executed", False), "dry_run": self.dry_run, "requires_confirm": False, "exec_id": exec_res.get("exec_id"), "exec_status": exec_res.get("status"), "trace": trace}
 
         if intent == "clarify":
             with self.lock:
@@ -384,12 +416,18 @@ class Handler(BaseHTTPRequestHandler):
                 "cb1_tier1_online": STATE.check_cb1_health(),
                 "settings": {
                     "dry_run": STATE.dry_run,
+                    "require_confirm": STATE.require_confirm,
                     "laptop_online": STATE.laptop_online,
                     "sim_mode": STATE.sim_mode,
                     "tier1_backend": STATE.tier1_backend,
                 },
                 "queue": STATE.load_queue(),
             })
+        if self.path.startswith("/api/exec/"):
+            exec_id = self.path.rsplit("/", 1)[-1]
+            with STATE.lock:
+                job = STATE.exec_jobs.get(exec_id, {"id": exec_id, "status": "unknown"})
+            return self._send_json(job)
         if self.path == "/" or self.path == "/index.html":
             fp = STATIC_DIR / "index.html"
             data = fp.read_bytes()
@@ -408,11 +446,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(STATE.handle_chat(body.get("text", "")))
             if self.path == "/api/confirm":
                 gcode = body.get("gcode", "")
-                res = STATE.moonraker.send_gcode(gcode, dry_run=STATE.dry_run)
+                res = STATE.dispatch_gcode_async(gcode)
                 return self._send_json({"ok": True, "exec": res})
             if self.path == "/api/settings":
                 if "dry_run" in body:
                     STATE.dry_run = bool(body["dry_run"])
+                if "require_confirm" in body:
+                    STATE.require_confirm = bool(body["require_confirm"])
                 if "laptop_online" in body:
                     STATE.laptop_online = bool(body["laptop_online"])
                 if "sim_mode" in body and body["sim_mode"] in STATE_SIM_PRESETS:
